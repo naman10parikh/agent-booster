@@ -37,6 +37,10 @@ function review() {
   const failures = (report.testResults ?? []).flatMap((file) =>
     (file.assertionResults ?? []).filter((a) => a.status === "failed").map((a) => a.fullName ?? a.title),
   );
+  // A file that cannot load, a failed hook or a worker error has no failed test to count; only the exit code shows it.
+  if (res.status !== 0 && !failures.length) {
+    failures.push(`the eval run failed outside a test case (exit ${res.status}); see \`pnpm eval\``);
+  }
   return { passed: report.numPassedTests ?? 0, failed: report.numFailedTests ?? 0, failures };
 }
 
@@ -72,7 +76,7 @@ function trial(deps) {
 
 const base = existsSync(CONFIG.baseline) ? JSON.parse(readFileSync(CONFIG.baseline, "utf8")) : { evals_passed: 0 };
 const evals = review();
-const regression = evals.failed > 0 || evals.passed < (base.evals_passed ?? 0);
+const regression = evals.failed > 0 || evals.failures.length > 0 || evals.passed < (base.evals_passed ?? 0);
 const deps = outdated();
 const tried = trial(deps);
 const proposals = [
