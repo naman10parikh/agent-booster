@@ -46,9 +46,9 @@ const newer = (a, b) => {
   return false;
 };
 
-function outdated() {
+function outdated(...extra) {
   const args = CONFIG.pm === "pnpm" ? ["outdated", "--format", "json"] : ["outdated", "--json"];
-  const res = run(CONFIG.pm, args); // exits 1 when anything is outdated
+  const res = run(CONFIG.pm, [...args, ...extra]); // exits 1 when anything is outdated
   try {
     const rows = JSON.parse(res.stdout || "{}");
     return Object.entries(rows)
@@ -61,8 +61,11 @@ function outdated() {
 
 // try: only on a CI runner (a throwaway VM), apply the in-range updates and rerun the tests and evals.
 function trial(deps) {
-  const inRange = deps.filter((d) => d.wanted && d.wanted !== d.current);
-  if (process.env.CI !== "true" || !inRange.length) return null;
+  if (process.env.CI !== "true") return null;
+  // pnpm's `wanted` is the version in the lockfile; with --compatible, `latest` is the newest one in range
+  const rows = CONFIG.pm === "pnpm" ? outdated("--compatible").map((d) => ({ ...d, wanted: d.latest })) : deps;
+  const inRange = rows.filter((d) => d.wanted && d.wanted !== d.current);
+  if (!inRange.length) return null;
   const ok = [["update"], ["test"], ["run", "eval"]].every((args) => run(CONFIG.pm, args).status === 0);
   return { tried: inRange.map((d) => `${d.pkg}@${d.wanted}`), ok };
 }
@@ -74,7 +77,7 @@ const deps = outdated();
 const tried = trial(deps);
 const proposals = [
   ...(tried
-    ? [`In-range updates (${tried.tried.join(", ")}) were tried on the CI runner: tests and evals ${tried.ok ? "pass, so run `${CONFIG.pm} update` in a pull request" : "fail, so keep the current versions"}.`]
+    ? [`In-range updates (${tried.tried.join(", ")}) were tried on the CI runner: tests and evals ${tried.ok ? `pass, so run \`${CONFIG.pm} update\` in a pull request` : evals.failures.length ? "fail, but the evals already failed without them, so fix those first" : "fail, so keep the current versions"}.`]
     : []),
   ...evals.failures.map((f) => `Fix the failing eval: ${f}`),
   ...(evals.passed > (base.evals_passed ?? 0) && !evals.failed
