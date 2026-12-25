@@ -1,0 +1,25 @@
+import { describe, it, expect } from "vitest";
+import { removeConsole } from "../transforms.js";
+
+describe("remove-console leaves a call it cannot remove safely", () => {
+  const unsafe = [
+    "if (dry)\n  console.log('dry run');\nsave();\n",
+    "if (dry) // preview\n  console.log('dry run');\nsave();\n",
+    "if (ok) go();\nelse\n  console.error('no');\nsave();\n",
+    "list.forEach((x) =>\n  console.log(x));\nsave();\n",
+    "console.log('a); b');\nsave();\n",
+    "console.log(list.map((x) => { go(x); return x; }));\nsave();\n",
+  ];
+  for (const code of unsafe) {
+    it(JSON.stringify(code), () => {
+      const result = removeConsole(code);
+      expect(result.code).toBe(code);
+      expect(result.changes).toBe(0);
+    });
+  }
+
+  it("still removes plain, nested and multi-line calls", () => {
+    const code = "go();\nconsole.log(f(1), \"it's (\");\nconsole.warn(\n  'a',\n  f(2),\n);\nsave();\n";
+    expect(removeConsole(code)).toMatchObject({ code: "go();\nsave();\n", changes: 2 });
+  });
+});

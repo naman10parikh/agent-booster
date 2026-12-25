@@ -17,10 +17,24 @@ export type TransformFn = (code: string, filename: string) => TransformResult;
 
 export function varToConst(code: string): TransformResult {
   let changes = 0;
-  let result = code.replace(/\bvar\s+(\w+)\s*=/g, (_match, name: string) => {
+  // `[a, b] = [b, a]`, `({ a } = x)` and `for (a of list)` reassign a name with no `a =`.
+  // The patterns are collected once, so a large data table in the file stays fast.
+  const patterns = (code.match(/(?:^|[;{}(])\s*[\[{][^;=]*[\]}]\s*(?:=(?![=>])|of\b)/gm) ?? []).join("\n");
+  const assignedByPattern = (name: string): boolean =>
+    new RegExp(`\\b${name}\\b`).test(patterns) || new RegExp(`\\(\\s*${name}\\s+(?:of|in)\\b`).test(code);
+  // A var is visible after its block closes; a const is not.
+  const readPastBlock = (name: string, from: number): boolean => {
+    let end = from;
+    for (let depth = 0; end < code.length && depth >= 0; end++) {
+      if (code[end] === "{") depth++;
+      else if (code[end] === "}") depth--;
+    }
+    return new RegExp(`\\b${name}\\b`).test(code.slice(end));
+  };
+  let result = code.replace(/\bvar\s+(\w+)\s*=/g, (_match, name: string, offset: number) => {
     const reassignPattern = new RegExp(`\\b${name}\\s*(?:[-+*/%&|^]|\\*\\*|<<|>>>?|&&|\\|\\||\\?\\?)?=(?!=)`, "g");
     const matches = code.match(reassignPattern);
-    if (matches && matches.length <= 1 && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(code)) {
+    if (matches && matches.length <= 1 && !assignedByPattern(name) && !readPastBlock(name, offset) && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(code)) {
       changes++;
       return `const ${name} =`;
     }
@@ -32,7 +46,7 @@ export function varToConst(code: string): TransformResult {
       "g",
     );
     const fullMatches = result.match(reassignPattern);
-    if ((!fullMatches || fullMatches.length === 0) && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(result)) {
+    if ((!fullMatches || fullMatches.length === 0) && !assignedByPattern(name) && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(result)) {
       changes++;
       return `const ${name} =`;
     }
@@ -45,7 +59,13 @@ export function removeConsole(code: string): TransformResult {
   let changes = 0;
   const result = code.replace(
     /^[ \t]*console\.(log|warn|error|debug|info|trace|dir|table|time|timeEnd|group|groupEnd)\([\s\S]*?\);[ \t]*\n?/gm,
-    () => {
+    (match: string, _method: string, offset: number) => {
+      // The call is the body of an unbraced if/else/loop/arrow: removing it would pull in the next statement.
+      const before = code.slice(0, offset).replace(/(?:^|\s)\/\/.*$/gm, "").trimEnd();
+      if (/(?:\)|=>|&&|\|\||[?=]|\belse|\bdo)$/.test(before)) return match;
+      // The match stopped at a ");" inside a string or a callback: it is not the whole call.
+      const bare = match.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g, "");
+      if (/["'`]/.test(bare) || bare.split("(").length !== bare.split(")").length) return match;
       changes++;
       return "";
     },
@@ -57,7 +77,8 @@ export function addLogging(code: string, filename: string): TransformResult {
   let changes = 0;
   const module = filename.replace(/\.[^.]+$/, "");
   const result = code.replace(
-    /^(\s*)((?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{)/gm,
+    // The lookbehind skips a brace that opens an object type (`Promise<{`), not the body.
+    /^(\s*)((?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?(?<!(?:[:<|&,(\[]|=>|\bis)\s*)\{)/gm,
     (_match, indent: string, declaration: string, funcName: string) => {
       changes++;
       return `${indent}${declaration}\n${indent}  console.debug("[${module}] ${funcName}() called");`;
@@ -69,7 +90,8 @@ export function addLogging(code: string, filename: string): TransformResult {
 export function addErrorHandling(code: string): TransformResult {
   let changes = 0;
   const result = code.replace(
-    /^(\s*)((?:export\s+)?async\s+function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{)\n([\s\S]*?)^(\s*\})/gm,
+    // The lookbehind skips a brace that opens an object type (`Promise<{`), not the body.
+    /^(\s*)((?:export\s+)?async\s+function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?(?<!(?:[:<|&,(\[]|=>|\bis)\s*)\{)\n([\s\S]*?)^(\s*\})/gm,
     (
       _match,
       indent: string,
@@ -102,6 +124,8 @@ ${closingBrace}`;
 export function formatImports(code: string): TransformResult {
   let changes = 0;
   const lines = code.split("\n");
+  // Lines above the first import (#!, "use client", a licence comment) must stay above it.
+  const leadingLines: string[] = [];
   const importLines: string[] = [];
   const otherLines: string[] = [];
   let pastImports = false;
@@ -112,7 +136,7 @@ export function formatImports(code: string): TransformResult {
       if (importLines.length > 0 && !pastImports && line.trim() === "") continue;
       if (importLines.length > 0 && line.trim() !== "" && !pastImports)
         pastImports = true;
-      otherLines.push(line);
+      (importLines.length === 0 ? leadingLines : otherLines).push(line);
     }
   }
   if (importLines.length < 2)
@@ -150,7 +174,7 @@ export function formatImports(code: string): TransformResult {
     sorted.push(...relativeImports, "");
     changes++;
   }
-  const result = [...sorted, ...otherLines].join("\n");
+  const result = [...leadingLines, ...sorted, ...otherLines].join("\n");
   return { code: result, changes, description: "Sorted and grouped imports" };
 }
 
