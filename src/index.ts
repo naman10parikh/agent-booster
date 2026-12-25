@@ -155,7 +155,7 @@ Examples:
         );
       }
     }
-    process.exit(0);
+    return; // not process.exit: it would cut off output still queued for a pipe
   }
 
   if (args[0] === "route") {
@@ -165,7 +165,7 @@ Examples:
     const file = args
       .slice(1)
       .find((a) => !a.startsWith("-"));
-    const onlyArg = args.find((a) => a.startsWith("--only="));
+    const onlyArg = args.find((a) => a === "--only" || a.startsWith("--only="));
     const only = onlyArg ? onlyArg.slice("--only=".length).split(",").filter(Boolean) : undefined;
     if (!file) {
       console.error("route: no file specified. Usage: agent-booster route <file>");
@@ -184,7 +184,7 @@ Examples:
         note: `${plan.mechanical.length} mechanical, ${plan.escalated.length} escalated`,
       });
       console.log(jsonOut ? JSON.stringify(plan) : formatPlan(plan));
-      process.exit(0);
+      return; // not process.exit: it would cut off output still queued for a pipe
     } catch (err: unknown) {
       const error = err instanceof Error ? err : new Error(String(err));
       recordRun({
@@ -242,34 +242,63 @@ Examples:
   }
 
   const runStart = Date.now();
-  const files = getFiles(target);
   let totalChanges = 0;
   const results: Array<{ file: string; changes: number; description: string }> =
     [];
 
-  for (const file of files) {
-    const code = readFileSync(file, "utf-8");
-    const result = transform(code, file);
+  try {
+    for (const file of getFiles(target)) {
+      const raw = readFileSync(file);
+      const code = raw.toString("utf-8");
+      const result = transform(code, file);
 
-    if (result.changes > 0) {
-      totalChanges += result.changes;
-      results.push({
-        file,
-        changes: result.changes,
-        description: result.description,
-      });
-
-      if (!dryRun) {
-        writeFileSync(file, result.code);
+      // Bytes that are not UTF-8 would be written back as U+FFFD, so leave such a file alone.
+      if (result.changes > 0 && !Buffer.from(code, "utf-8").equals(raw)) {
+        console.error(`  ${file}: skipped, it is not UTF-8 text`);
+        process.exitCode = 1;
+        continue;
       }
 
-      if (!jsonOutput) {
-        const action = dryRun ? "would change" : "changed";
-        console.log(
-          `  ${file}: ${result.changes} ${action} (${result.description})`,
-        );
+      if (result.changes > 0) {
+        // Write first, so a file that failed to write is never counted as changed.
+        if (!dryRun) {
+          writeFileSync(file, result.code);
+        }
+
+        totalChanges += result.changes;
+        results.push({
+          file,
+          changes: result.changes,
+          description: result.description,
+        });
+
+        if (!jsonOutput) {
+          const action = dryRun ? "would change" : "changed";
+          console.log(
+            `  ${file}: ${result.changes} ${action} (${result.description})`,
+          );
+        }
       }
     }
+  } catch (err: unknown) {
+    // Files before the failure may already be rewritten: record them before stopping.
+    const error = err instanceof Error ? err : new Error(String(err));
+    recordRun({
+      ts: new Date().toISOString(),
+      command: transformName,
+      args: [target],
+      durationMs: Date.now() - runStart,
+      outcome: "error",
+      files: results.length,
+      changes: totalChanges,
+      error: error.message,
+      note: dryRun ? "dry-run" : undefined,
+    });
+    console.error(
+      `${transformName}: ${error.message} (stopped after ${results.length} file(s) ${dryRun ? "that would change" : "changed"})`,
+    );
+    process.exitCode = 1;
+    return;
   }
 
   // ─── Observability: append one audit record for this transform run. ───
@@ -333,7 +362,8 @@ async function runSandbox(rest: string[]): Promise<void> {
       );
       process.stdout.write(res.code);
     }
-    process.exit(0);
+    // Exit only once everything written above has been flushed.
+    process.stdout.write("", () => process.exit(0));
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
     recordRun({

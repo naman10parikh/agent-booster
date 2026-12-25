@@ -26,6 +26,9 @@
   },
   "files": [
     "dist/",
+    "memory/*.md",
+    "brain/**/*.md",
+    "docs/**/*.md",
     "README.md",
     "LICENSE"
   ],
