@@ -72,15 +72,12 @@ run the real CLI on sample input.
 
 - Never make a network call or require an API key in a transform.
 - Never let a transform rewrite code it is unsure about. Known gaps, where the output can be wrong:
-  - `remove-console`: a call with no semicolon. The match runs on to the next `);` and deletes the code between.
-  - `add-error-handling`: a function with a nested block, such as an `if`. The output does not parse.
   - `add-strict`: a file that starts with `#!`. The directive goes above that line.
   - `var-to-const`: `let a = 1, b = 2`. Only the first name is checked for reassignment.
   - `format-imports`: a multi-line import after another import, relative or external. The import can be split.
 - Never trust `--dry-run` alone: it prints counts, not the new code. Run on committed files, then read `git diff`.
 - Never run `route` blindly: `remove-console` and `add-logging` undo each other, so pass `--only=`. Keep the
-  equals sign: after `route <file>`, `--only x` or an empty `--only=` runs every transform. A misspelled name
-  is skipped with no error.
+  equals sign: `--only x`, an empty `--only=` or a misspelled name stops with an error and writes nothing.
 
 ## Where the harness is
 

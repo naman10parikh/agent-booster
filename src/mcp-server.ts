@@ -190,6 +190,12 @@ function handleRequest(req: JsonRpcRequest): void {
         break;
       }
 
+      // String(undefined) would be transformed and returned as if it were the caller's source.
+      if (typeof toolArgs.code !== "string") {
+        replyError(id, -32602, `Invalid arguments for ${toolName}: "code" must be a string`);
+        break;
+      }
+
       try {
         const result = TOOLS[toolName].run(toolArgs);
         reply(id, {
@@ -233,5 +239,6 @@ process.stdin.on("data", (chunk: string) => {
   }
 });
 process.stdin.on("end", () => {
-  process.exit(0);
+  // Exit only once the replies already written have been flushed.
+  process.stdout.write("", () => process.exit(0));
 });

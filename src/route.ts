@@ -56,7 +56,7 @@ export interface RoutePlan {
  * flag escalation when the source clearly contains the pattern that the (unimplemented,
  * AST-level) transform would target. This is the "reserve the LLM for reasoning" branch.
  */
-function detectLlmNeeds(code: string): RoutedEdit[] {
+function detectLlmNeeds(code: string, filename: string): RoutedEdit[] {
   const out: RoutedEdit[] = [];
   // async-await: `.then(` chains are a semantic rewrite, not a regex one.
   if (/\.then\s*\(/.test(code)) {
@@ -70,7 +70,7 @@ function detectLlmNeeds(code: string): RoutedEdit[] {
     });
   }
   // add-types: untyped function params in a .ts file are an inference task.
-  if (/function\s+\w+\s*\([^)]*\b[a-zA-Z_]\w*\s*(?:,|\))/.test(code)) {
+  if (/\.[cm]?tsx?$/.test(filename) && hasUntypedParam(code)) {
     out.push({
       transform: "add-types",
       route: "llm",
@@ -83,6 +83,20 @@ function detectLlmNeeds(code: string): RoutedEdit[] {
   return out;
 }
 
+/** True when a `function name(...)` has a parameter with no type and no default value. */
+function hasUntypedParam(code: string): boolean {
+  for (const m of code.matchAll(/function\s+\w+\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)) {
+    // Fold every bracketed part to `_`, so a comma inside a type does not split a parameter.
+    let params = m[1].replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").replace(/=>/g, "");
+    for (let before = ""; before !== params; ) {
+      before = params;
+      params = params.replace(/\{[^{}]*\}|\[[^\[\]]*\]|\([^()]*\)|<[^<>]*>/g, "_");
+    }
+    if (params.split(",").some((p) => /^\s*(?:\.\.\.)?\s*[\w$]+\s*\??\s*$/.test(p))) return true;
+  }
+  return false;
+}
+
 /**
  * Build and (optionally) execute a routing plan for a buffer of code.
  * `filename` is used by transforms that need a module label (e.g. add-logging).
@@ -93,6 +107,18 @@ export function routeCode(
   opts: { dryRun?: boolean; only?: string[] } = {},
 ): RoutePlan {
   const dryRun = opts.dryRun ?? false;
+
+  // A limit that names nothing, or names something unknown, must never widen to every transform.
+  if (opts.only) {
+    const known: string[] = [...Object.keys(transforms), ...LLM_ONLY_TRANSFORMS];
+    if (opts.only.length === 0)
+      throw new Error("--only names no transform. Write it as --only=t1,t2");
+    const unknown = opts.only.filter((n) => !known.includes(n));
+    if (unknown.length > 0)
+      throw new Error(
+        `Unknown transform in --only: ${unknown.join(", ")}. Available: ${Object.keys(transforms).join(", ")}`,
+      );
+  }
 
   // ── Step 1+2: INSPECT + CLASSIFY — dry-run every mechanical transform to see what applies.
   const planned: { name: string; result: TransformResult }[] = [];
@@ -126,7 +152,7 @@ export function routeCode(
   }
 
   // ── Step 2 (LLM branch): detect edits that must be escalated to a model.
-  const escalated = detectLlmNeeds(code).filter(
+  const escalated = detectLlmNeeds(code, filename).filter(
     (e) =>
       !opts.only?.length || (opts.only?.includes(e.transform) ?? false) ||
       (LLM_ONLY_TRANSFORMS as readonly string[]).includes(e.transform),

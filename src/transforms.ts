@@ -31,10 +31,14 @@ export function varToConst(code: string): TransformResult {
     }
     return new RegExp(`\\b${name}\\b`).test(code.slice(end));
   };
+  // `var App = App || {}`, a var that repeats a parameter, a read above the line: a const throws.
+  const readBeforeSet = (name: string, from: number): boolean =>
+    new RegExp(`(?<![.\\w$])${name}\\b`).test(code.slice(0, from)) ||
+    new RegExp(`^var\\s+${name}\\s*=\\s*[^;\\n]*(?<![.\\w$])${name}\\b`).test(code.slice(from));
   let result = code.replace(/\bvar\s+(\w+)\s*=/g, (_match, name: string, offset: number) => {
     const reassignPattern = new RegExp(`\\b${name}\\s*(?:[-+*/%&|^]|\\*\\*|<<|>>>?|&&|\\|\\||\\?\\?)?=(?!=)`, "g");
     const matches = code.match(reassignPattern);
-    if (matches && matches.length <= 1 && !assignedByPattern(name) && !readPastBlock(name, offset) && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(code)) {
+    if (matches && matches.length <= 1 && !assignedByPattern(name) && !readPastBlock(name, offset) && !readBeforeSet(name, offset) && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(code)) {
       changes++;
       return `const ${name} =`;
     }
@@ -66,6 +70,10 @@ export function removeConsole(code: string): TransformResult {
       // The match stopped at a ");" inside a string or a callback: it is not the whole call.
       const bare = match.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`/g, "");
       if (/["'`]/.test(bare) || bare.split("(").length !== bare.split(")").length) return match;
+      // The call closed earlier (`console.log(a), save();`, or no semicolon): the rest is other code.
+      let end = bare.indexOf("(") + 1;
+      for (let depth = 1; depth > 0; end++) depth += bare[end] === "(" ? 1 : bare[end] === ")" ? -1 : 0;
+      if (!/^;\s*$/.test(bare.slice(end))) return match;
       changes++;
       return "";
     },
@@ -78,7 +86,7 @@ export function addLogging(code: string, filename: string): TransformResult {
   const module = filename.replace(/\.[^.]+$/, "");
   const result = code.replace(
     // The lookbehind skips a brace that opens an object type (`Promise<{`), not the body.
-    /^(\s*)((?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?(?<!(?:[:<|&,(\[]|=>|\bis)\s*)\{)/gm,
+    /^(\s*)((?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?(?<!(?:[:<|&,(\[]|=>|\bis)\s*)\{)(?!\s*["']use )/gm,
     (_match, indent: string, declaration: string, funcName: string) => {
       changes++;
       return `${indent}${declaration}\n${indent}  console.debug("[${module}] ${funcName}() called");`;
@@ -91,7 +99,7 @@ export function addErrorHandling(code: string): TransformResult {
   let changes = 0;
   const result = code.replace(
     // The lookbehind skips a brace that opens an object type (`Promise<{`), not the body.
-    /^(\s*)((?:export\s+)?async\s+function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?(?<!(?:[:<|&,(\[]|=>|\bis)\s*)\{)\n([\s\S]*?)^(\s*\})/gm,
+    /^([ \t]*)((?:export\s+)?async\s+function\s+(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?(?<!(?:[:<|&,(\[]|=>|\bis)\s*)\{)(?!\s*["']use )\n([\s\S]*?)^(\1\})/gm,
     (
       _match,
       indent: string,
@@ -101,15 +109,19 @@ export function addErrorHandling(code: string): TransformResult {
       closingBrace: string,
     ) => {
       if (body.includes("try {") || body.includes("try{")) return _match;
+      // The braces do not pair up, so this is not the whole body: leave the function alone.
+      let depth = 0;
+      for (const char of body) {
+        if (char === "{") depth++;
+        else if (char === "}" && --depth < 0) return _match;
+      }
+      if (depth !== 0) return _match;
       changes++;
       const innerIndent = indent + "  ";
-      const wrappedBody = body
-        .split("\n")
-        .map((line: string) => (line.trim() ? innerIndent + line.trim() : ""))
-        .join("\n");
+      // The body goes back as it was: indenting its lines again would change a multi-line string.
       return `${indent}${declaration}
 ${innerIndent}try {
-${wrappedBody}
+${body}
 ${innerIndent}} catch (err) {
 ${innerIndent}  const error = err instanceof Error ? err : new Error(String(err));
 ${innerIndent}  console.error("[${funcName}]", error.message);
@@ -139,7 +151,8 @@ export function formatImports(code: string): TransformResult {
       (importLines.length === 0 ? leadingLines : otherLines).push(line);
     }
   }
-  if (importLines.length < 2)
+  // An import with no names (`import "./reset.css"`) runs for its effect, so the order matters.
+  if (importLines.length < 2 || importLines.some((line) => /^\s*import\s+["']/.test(line)))
     return { code, changes: 0, description: "No import sorting needed" };
   const nodeImports: string[] = [];
   const externalImports: string[] = [];
