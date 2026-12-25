@@ -12,7 +12,8 @@ Current state of the repo. Read this at session start; deeper docs are linked at
   `src/transforms.ts`, with no dependencies; only `sandbox-run` loads the E2B SDK.
 - **Harness:** inherited Energy agent-native scaffold (identity / memory / brain / skills / hooks /
   rules / sub-agents). Forged 2026-05-25 via harness-forge (CP103); docs standardized to the
-  agent-native doc standard (CP104, 2026-05-26).
+  agent-native doc standard (CP104, 2026-05-26). Made lean 2026-12-25: `.claude/rules/core.md` loads in
+  every chat, the other rules only for matching files.
 
 ## What's next
 
@@ -24,6 +25,6 @@ Current state of the repo. Read this at session start; deeper docs are linked at
 
 - [README.md](./README.md) — full transform table, maturity notes, why zero-LLM.
 - [QUICKSTART.md](./QUICKSTART.md) — build + run commands inline.
-- [CLAUDE.md](./CLAUDE.md) — operating model + harness component map.
-- [AGENTS.md](./AGENTS.md) — agent-orchestration conventions + directory map.
+- [AGENTS.md](./AGENTS.md): the one set of instructions, with commands, the directory map and editing rules.
+- [CLAUDE.md](./CLAUDE.md): only what is specific to Claude Code.
 - [`brain/MOC - agent-booster.md`](./brain/MOC%20-%20agent-booster.md) — knowledge-graph hub.

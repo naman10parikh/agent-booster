@@ -23,8 +23,8 @@ harness. Every doc and every top-level folder is reachable from here.
 
 ## Agent-operating docs
 
-- [CLAUDE.md](../CLAUDE.md) — operating model + the harness component "formula".
-- [AGENTS.md](../AGENTS.md) — this repo's agent-orchestration conventions + directory map.
+- [CLAUDE.md](../CLAUDE.md): only what is specific to Claude Code.
+- [AGENTS.md](../AGENTS.md): the one set of instructions, with commands, limits and the directory map.
 - [AGENTS.md.example](../AGENTS.md.example) — generic WikiMem wiki-schema kept for reference.
 
 ## Company brain
@@ -48,24 +48,24 @@ harness. Every doc and every top-level folder is reachable from here.
 
 ## Architecture
 
-- The product is a single binary: [src/index.ts](../src/index.ts) — transform registry, the 6
-  transforms, arg parsing, file walker. Tests: [src/__tests__/](../src/__tests__/).
+- The CLI is [src/index.ts](../src/index.ts) (arg parsing, file walker). The 6 transforms and their
+  registry are in [src/transforms.ts](../src/transforms.ts). Tests: [src/__tests__/](../src/__tests__/).
 - [src/README is the code itself]; behavior is documented in [README.md](../README.md).
 
 ## Operations
 
-- [scripts/](../scripts/) — harness utilities: `memory-search.sh`, `memory-compress.sh`,
-  `budget-manager.sh`, `doc-health-check.sh`, `auto-switch.sh`.
+- [scripts/](../scripts/): `improve.mjs` (the self-improvement loop), plus `memory-search.sh`,
+  which no hook runs.
 - [.github/workflows/ci.yml](../.github/workflows/ci.yml) — CI: build + test on push.
-- [.claude/](../.claude/) — the Claude Code harness: `rules/`, `skills/`, `hooks/`, `agents/`,
-  `commands/` (glob-loaded rules + on-demand capabilities + lifecycle automation).
+- [.claude/](../.claude/): the Claude Code harness. `rules/core.md` loads in every chat, the other rules
+  only for matching files; `skills/`, `agents/` and `hooks/` sit beside it.
 
-## Scaffold folders (kept empty, each with a README)
+## Folders with a README
 
-- [eval/](../eval/README.md) — eval + observer harness (planned).
-- [skills/](../skills/README.md) — repo-local skills (inherited skills live in `.claude/skills/`).
-- [hooks/](../hooks/README.md) — repo-local hooks (active hooks live in `.claude/hooks/`).
-- [tools/](../tools/README.md) — repo-local auxiliary tooling.
+- [eval/](../eval/README.md): the golden evals.
+- [skills/](../skills/README.md): the product's own skills (maintainer skills live in `.claude/skills/`).
+- [hooks/](../hooks/README.md): the plugin's hook (safety hooks live in `.claude/hooks/`).
+- [tools/](../tools/README.md): auxiliary tooling, still empty.
 
 ## Decisions
 

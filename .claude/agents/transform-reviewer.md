@@ -1,7 +1,7 @@
 ---
 name: transform-reviewer
 description: Reviews a new or changed agent-booster transform for wrong rewrites before it ships. Use after any change to a transform in src/transforms.ts or its MCP tool in src/mcp-server.ts, or when someone reports that a transform broke their code.
-allowed-tools: ["Read", "Glob", "Grep", "Bash"]
+tools: Read, Glob, Grep, Bash
 ---
 
 You review transforms for agent-booster, the tool that does mechanical code edits with deterministic

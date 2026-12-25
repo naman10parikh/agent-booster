@@ -98,6 +98,12 @@ different project):
 npx -y -p github:naman10parikh/agent-booster agent-booster list
 ```
 
+The examples below write `agent-booster` for short. To run them as shown in bash or zsh, define it first:
+
+```bash
+agent-booster() { npx -y -p github:naman10parikh/agent-booster agent-booster "$@"; }
+```
+
 Pipe code through a transform, or ask for a result an agent can parse:
 
 ```bash
@@ -215,7 +221,7 @@ Every project in this fleet is graded on the same 11 harness components and on s
 | Memory | ✅ | memory/MEMORY.md:1; src/memory-search.ts:132 (BM25, `agent-booster memory-search`); memory/LEARNINGS.md |
 | Skills | ✅ | skills/route-the-boring-path/SKILL.md:1 (+2 more in skills/) |
 | Tools/CLIs | ✅ | package.json:12-15 (agent-booster, agent-booster-mcp) |
-| Hooks | ✅ | .claude/settings.json:4,24; hooks/hooks.json:4; hooks/suggest-transforms.cjs:1 |
+| Hooks | ✅ | .claude/settings.json:4,26; hooks/hooks.json:4; hooks/suggest-transforms.cjs:1 |
 | Sub-agents | ✅ | .claude/agents/transform-reviewer.md:1; .claude/agents/edit-router.md:1 |
 | MCPs | ✅ | src/mcp-server.ts:43 (6 tools); .mcp.json:3 |
 | Dispatch | ✅ | src/route.ts:90 (routeCode); .github/workflows/improve.yml:9 (daily) |

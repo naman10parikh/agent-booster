@@ -24,7 +24,7 @@ npm name `agent-booster` belongs to a different project, so do not `npm i agent-
 | `<transform> --stdin [--json]` | Read code from stdin, write the result (or `{code, changes, description}`) to stdout. |
 | `list` | List the six transforms. |
 | `route <file> [--dry-run] [--json] [--only=t1,t2]` | Find the mechanical edits in a file, run them for free, and name the edits that need a model. |
-| `memory-search "<query>"` | BM25 search over this repository's own knowledge (MEMORY.md, memory/, brain/, docs/). |
+| `memory-search "<query>"` | BM25 search over this repository's own knowledge (memory/, brain/, docs/, and a root MEMORY.md if there is one). |
 | `sandbox-run <transform> <file>` | Run a transform inside an E2B microVM instead of on the host. Needs `E2B_API_KEY`. |
 | `log [N]` | Show the last N runs from the run log (`logs/runs.jsonl`). |
 | `--help`, `--version` | Help and version. |
@@ -34,7 +34,8 @@ The six transforms: `var-to-const`, `remove-console`, `add-logging`, `add-error-
 the TypeScript compiler API, not regex.
 
 **MCP server.** `npx -y -p github:naman10parikh/agent-booster agent-booster-mcp` speaks JSON-RPC over
-stdio with one tool per transform. Each takes `{ "code": "<source>" }` and returns
+stdio with one tool per transform. Each takes `{ "code": "<source>" }` (`transform_add_logging` also takes an
+optional `filename` for its label) and returns
 `{code, changes, description}`.
 
 | Tool | What it does |
@@ -50,9 +51,45 @@ stdio with one tool per transform. Each takes `{ "code": "<source>" }` and retur
 any agent using the tool) and `add-a-transform` (for working on Agent Booster itself).
 
 **Sub-agents** (in `.claude/agents/`): `transform-reviewer` (hunts for inputs a transform rewrites
-wrongly) and `edit-router` (splits a requested change into free transforms and model work), plus a
-general toolkit: `architect`, `code-reviewer`, `loop-auditor`, `performance-analyzer`,
-`research-agent`, `security-reviewer`, `test-writer`. They read and report; the parent edits.
+wrongly) and `edit-router` (splits a requested change into free transforms and model work), plus two
+general ones: `performance-analyzer` and `security-reviewer`. They read and report; the parent edits.
+
+## Build, test, run
+
+```bash
+pnpm install      # Node >= 18; also builds dist/ (the prepare script)
+pnpm build        # tsc to dist/; run it after every src/ change, or the next two check the old build
+pnpm test         # 7 end-to-end tests of the compiled CLI
+pnpm eval         # the golden evals; the accepted count is in eval/baseline.json
+pnpm improve      # the self-improvement loop; writes logs/improve/latest.md
+echo 'var x = 5;' | node dist/index.js var-to-const --stdin
+```
+
+Never claim a `src/` change works until `pnpm build && pnpm test && pnpm eval` are green and you have
+run the real CLI on sample input.
+
+## What not to do
+
+- Never make a network call or require an API key in a transform.
+- Never let a transform rewrite code it is unsure about. Known gaps, where the output can be wrong:
+  - `remove-console`: a call with no semicolon. The match runs on to the next `);` and deletes the code between.
+  - `add-error-handling`: a function with a nested block, such as an `if`. The output does not parse.
+  - `add-strict`: a file that starts with `#!`. The directive goes above that line.
+  - `var-to-const`: `let a = 1, b = 2`. Only the first name is checked for reassignment.
+  - `format-imports`: a multi-line import after another import, relative or external. The import can be split.
+- Never trust `--dry-run` alone: it prints counts, not the new code. Run on committed files, then read `git diff`.
+- Never run `route` blindly: `remove-console` and `add-logging` undo each other, so pass `--only=`. Keep the
+  equals sign: after `route <file>`, `--only x` or an empty `--only=` runs every transform. A misspelled name
+  is skipped with no error.
+
+## Where the harness is
+
+The maintainer harness is in `.claude/`. `rules/core.md` loads in every chat; the other rules load only
+for matching files. `skills/`, `agents/` and `hooks/` sit beside it, and `settings.json` wires the hooks.
+The harness it replaced is in `archive/2026-12-25-lean-harness/`.
+
+Smaller models: read the four files in `.claude/rules/steps/` before you start. To load them in every Claude
+Code chat, set `claudeMdExcludes` to `[]` in `.claude/settings.json`. Do not commit that change with other work.
 
 ## Where things live
 
@@ -67,19 +104,6 @@ general toolkit: `architect`, `code-reviewer`, `loop-auditor`, `performance-anal
 | `skills/`, `hooks/`, `.claude/` | Skills, the plugin's hook, and the maintainer harness (rules, agents, settings). |
 | `.claude-plugin/`, `gemini-extension.json`, `.well-known/agent-card.json` | Claude Code plugin, Gemini CLI extension, A2A agent card. |
 | `dsip.json`, `scripts/improve.mjs`, `.github/workflows/` | The self-improvement contract, its loop, CI and the daily loop. |
-
-## Build, test, run
-
-```bash
-pnpm install      # Node >= 18; also builds dist/ (the prepare script)
-pnpm test         # 7 end-to-end tests of the compiled CLI
-pnpm eval         # 15 golden evals (run after pnpm build)
-pnpm improve      # the self-improvement loop; writes logs/improve/latest.md
-echo 'var x = 5;' | node dist/index.js var-to-const --stdin
-```
-
-Never claim a `src/` change works until `pnpm build && pnpm test && pnpm eval` are green and you have
-run the real CLI on sample input.
 
 ## Editing rules
 
@@ -107,13 +131,6 @@ fix: / docs: / refactor: / test: / chore:  conventional commits
 ## Memory and brain
 
 - A new durable decision: one line in [memory/MEMORY.md](./memory/MEMORY.md) under the right header.
-- An error fixed: a root-cause entry in [memory/LEARNINGS.md](./memory/LEARNINGS.md), ending in a rule.
+- An error fixed: correct the file that owns the topic. If none does, add a dated entry to
+  [memory/LEARNINGS.md](./memory/LEARNINGS.md): what broke, the cause, the rule.
 - Anything worth finding later: link it from the [MOC](./brain/MOC%20-%20agent-booster.md).
-- An older, mis-copied wiki schema is kept for reference in [AGENTS.md.example](./AGENTS.md.example).
-
-## What not to do
-
-- Never make a network call or require an API key in a transform.
-- Never let a transform rewrite code it is unsure about.
-- Never copy a transform into a second file: import it from `src/transforms.ts`.
-- Never run `route` blindly: `remove-console` and `add-logging` undo each other, so pass `--only=`.

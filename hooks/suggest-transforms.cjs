@@ -28,8 +28,8 @@ process.stdin.on("end", () => {
       const consoles = (src.match(CONSOLE) || []).length;
       const vars = (src.match(VAR) || []).length;
       const fixes = [];
-      if (consoles) fixes.push(`${consoles} console call(s): \`agent-booster remove-console ${file}\``);
-      if (vars) fixes.push(`${vars} var declaration(s): \`agent-booster var-to-const ${file}\``);
+      if (consoles) fixes.push(`${consoles} console call(s): \`npx -y -p github:naman10parikh/agent-booster agent-booster remove-console ${file}\``);
+      if (vars) fixes.push(`${vars} var declaration(s): \`npx -y -p github:naman10parikh/agent-booster agent-booster var-to-const ${file}\``);
       if (fixes.length) {
         note = `agent-booster: ${file} still has ${fixes.join("; ")}. These edits are mechanical, so run the transform (add --dry-run to preview) instead of spending model tokens on them.`;
       }

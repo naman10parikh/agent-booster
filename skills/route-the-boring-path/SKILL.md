@@ -35,7 +35,8 @@ algorithm), skip this skill — that work needs the model.
    ```bash
    node dist/index.js route <file> --dry-run --json
    ```
-   (Build first with `pnpm build` if `dist/` is stale.) The router INSPECTs the file,
+   (Build first with `pnpm build` if `dist/` is stale. Outside this repository, replace
+   `node dist/index.js` with `npx -y -p github:naman10parikh/agent-booster agent-booster`.) The router INSPECTs the file,
    CLASSIFIES each finding as `mechanical` (a deterministic transform can do it) or
    `llm` (needs AST/semantic reasoning — `add-types`, `async-await`), PLANs the order,
    and reports what it *would* run.
@@ -43,10 +44,11 @@ algorithm), skip this skill — that work needs the model.
 2. **Read the plan.** The JSON has `mechanical[]` (what runs for $0), `escalated[]`
    (what must go to a model), `totalChanges`, and `llmCallsSaved`.
 
-3. **Execute the mechanical branch for $0.** Drop `--dry-run` to apply, or run a single
-   transform directly:
+3. **Execute the mechanical branch for $0.** Drop `--dry-run` and name the transforms you were
+   asked for with `--only=`. Without it, `route` applies every transform that matches, including
+   added logging, try/catch and `"use strict"`. Or run a single transform directly:
    ```bash
-   node dist/index.js route <file>            # apply all mechanical transforms
+   node dist/index.js route <file> --only=remove-console,format-imports
    node dist/index.js remove-console <file>   # or one specific transform
    ```
    Every run appends an audit record to `logs/runs.jsonl` (observability spine).
