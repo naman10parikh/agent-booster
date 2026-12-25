@@ -32,8 +32,8 @@ node dist/index.js --help                     # full help
 
 ## Where everything lives
 
-The product CLI is `src/index.ts`. The rest of the tree is the agent-native harness — its
-component map is in [CLAUDE.md](./CLAUDE.md) ("Harness components"), and every doc is navigable
+The product CLI is `src/index.ts`, and the transforms are in `src/transforms.ts`. The map of the tree is
+in [AGENTS.md](./AGENTS.md) ("Where things live"), and every doc is navigable
 from the brain hub [`brain/MOC - agent-booster.md`](./brain/MOC%20-%20agent-booster.md). For the
 full feature/limit story (and the 2 roadmap transforms), see [README.md](./README.md). Agent
 operators read [AGENTS.md](./AGENTS.md).

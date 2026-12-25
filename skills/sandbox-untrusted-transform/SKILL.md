@@ -29,8 +29,8 @@ adds latency (a microVM boot) and is unnecessary there.
 ## Steps
 
 1. **Confirm the E2B key is present.** `sandbox-run` requires `E2B_API_KEY` in the
-   environment (this repo ships it in `.env`; never commit it). Without it the command
-   fails fast with an actionable message rather than pretending to isolate.
+   environment (bring your own key, none ships with this repo; never commit it). Without it
+   the command fails fast with an actionable message rather than pretending to isolate.
 
 2. **Run the transform in the sandbox:**
    ```bash
@@ -61,8 +61,7 @@ sandbox-run remove-console on /tmp/pr-file.ts inside E2B sandbox iabc123…
 ## Implementation
 
 See `src/sandbox-run.ts`. The real integration point is `Sandbox.create("base", {...})`
-— not a dead import. Reference pattern:
-`energy/packages/runtime/src/sandbox/container-runner.ts`.
+— not a dead import.
 
 ## Anti-patterns
 

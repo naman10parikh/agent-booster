@@ -15,8 +15,8 @@
 
 ## Harness improvements
 
-- [ ] **T-005** Add a vitest test for the MCP server (`src/__tests__/mcp-server.test.ts`) — validate initialize + tools/list + tools/call for each transform over the JSON-RPC wire.
-- [ ] **T-006** Populate `eval/` with a golden-set eval harness (L3 eval, 5–10 golden inputs per transform, CI-gated).
+- [ ] **T-005** Add a vitest test for the MCP server (`src/__tests__/mcp-server.test.ts`) — G13 and G14 in `eval/golden.test.ts` already check tools/list, and tools/call for every transform except `transform_add_logging`. Still open: that tool, the initialize reply and the error replies.
+- [ ] **T-006** Grow the golden set in `eval/golden.test.ts` to 5 to 10 inputs per transform. The harness exists and CI runs it.
 - [ ] **T-007** Add `agentgrid` / `agentdial` integration to skills — so the agent can invoke these transforms from within a running grid.
 
 ## Chairman-blocked

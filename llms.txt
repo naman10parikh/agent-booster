@@ -29,7 +29,7 @@
 ## Docs
 
 - [QUICKSTART.md](QUICKSTART.md): from clone to a working transform
-- [Golden evals](eval/README.md): what the 15 evals check
+- [Golden evals](eval/README.md): what the golden evals check
 - [dsip.json](dsip.json): the self-improvement contract (level L2)
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)
 

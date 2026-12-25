@@ -11,12 +11,11 @@
  * untrusted bytes directly.
  *
  * This is a REAL integration point, not a dead import: `Sandbox.create()` is invoked on the
- * `sandbox-run` path. It requires `E2B_API_KEY` in the environment (already present in this
- * repo's .env). When the key is absent, it fails fast with an actionable message rather than
- * pretending to isolate.
+ * `sandbox-run` path. It requires `E2B_API_KEY` in the environment; bring your own key, none
+ * ships with this repo. When the key is absent, it fails fast with an actionable message rather
+ * than pretending to isolate.
  *
- * Reference pattern: energy/packages/runtime/src/sandbox/container-runner.ts (Sandbox.create →
- * files.write → commands.run → kill).
+ * Flow: Sandbox.create → files.write → commands.run → kill.
  */
 
 import { readFileSync } from "node:fs";

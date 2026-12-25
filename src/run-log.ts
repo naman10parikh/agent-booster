@@ -6,8 +6,6 @@
  * files, how many changes, the wall-clock duration, and whether it succeeded. This is
  * that trail. It is best-effort: a logging failure must NEVER break the CLI, so every
  * write is wrapped and swallowed.
- *
- * Ported from the helios `pipeline/run-log.ts` pattern (energy/agents/earning/helios).
  */
 
 import {

@@ -11,3 +11,13 @@ server return the same code for every input. G16 checks that each transform is d
 [`baseline.json`](baseline.json) records the accepted pass count. The scheduled improvement loop
 (`scripts/improve.mjs`) fails when the count drops below it and writes a proposal either way. The
 end-to-end CLI tests live in [`src/__tests__/`](../src/__tests__/) and run with `pnpm test`.
+
+## Not covered yet
+
+No automated test checks the hook, the skills, `sandbox-run`, the run log or `memory-search`. Check by hand
+what you change:
+
+- **The hook:** run the test command in [`hooks/README.md`](../hooks/README.md).
+- **The `route-the-boring-path` skill:** ask an agent to strip the console calls from a file that also has an
+  async function. Pass: it previews with `--dry-run`, passes `--only=remove-console`, and adds no logging,
+  try/catch or `"use strict"`.

@@ -13,7 +13,7 @@
   },
   "selection": "performance",
   "eval": {
-    "rubric": "eval/golden.test.ts (15 binary golden cases, including CLI and MCP agreement) and src/__tests__/ (7 end-to-end cases), run by pnpm test and pnpm eval",
+    "rubric": "eval/golden.test.ts (binary golden cases, including CLI and MCP agreement; the accepted count is in eval/baseline.json) and src/__tests__/ (7 end-to-end cases), run by pnpm test and pnpm eval",
     "gate": "all tests and evals pass && evals_passed >= eval/baseline.json",
     "noSelfGrading": true
   },
