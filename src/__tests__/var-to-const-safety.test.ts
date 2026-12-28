@@ -19,6 +19,23 @@ describe("var-to-const leaves a binding that would throw as a const", () => {
     "let size = 10;\n({ page = 1, size } = query);\n",
     "show('var a = 1;');\n",
     "const swift = `\nlet b = 2\n`;\n",
+    // A template inside a template, and a regular expression behind an arrow that holds a backtick.
+    "const list = `<ul>${rows.map((r) => `\nvar zz = ${r};\n`)}</ul>`;\n",
+    "const isTick = (s) => /`/.test(s);\nconst text = `\nvar zz = 1;\n`;\n",
+    // One var for the whole loop: a function that keeps it sees its last value.
+    "for (const i of list) {\n  var x = i;\n  fns.push(() => x);\n}\n",
+    "while (more()) {\n  var x = next();\n  if (x) list.push({ get() { return x; } });\n}\n",
+    "for (const i of list)\n  if (i) {\n    var x = i;\n    later(function () { log(x); });\n  }\n",
+    // Read before it is set, by a function that is called above it.
+    "init();\nvar config = 1;\nfunction init() {\n  use(config);\n}\n",
+    "main();\nvar config = 1;\nfunction main() {\n  helper();\n}\nfunction helper() {\n  use(config);\n}\n",
+    "var cache = build(\n  1,\n);\nfunction build() {\n  return cache;\n}\n",
+    "use({ ...config });\nvar config = {};\n",
+    // Read in a case that never set it.
+    "switch (kind) {\n  case 1:\n    var msg = 'a';\n    break;\n  case 2:\n    use(msg);\n}\n",
+    // Swapped in the middle of a statement.
+    "let a = 1;\nlet b = 2;\nconst swap = () => {\n  return [a, b] = [b, a];\n};\n",
+    "let a = 1;\nlet b = 2;\nshow(`${[a, b] = [b, a]}`);\n",
   ];
   for (const code of unsafe) {
     it(JSON.stringify(code), () => {
@@ -27,6 +44,13 @@ describe("var-to-const leaves a binding that would throw as a const", () => {
       expect(result.changes).toBe(0);
     });
   }
+
+  it("still converts a var in a loop that no function keeps, and one that a function reads after it is set", () => {
+    const loop = "for (const i of list) {\n  var x = i * 2;\n  if (x > 2) {\n    use(x);\n  }\n}\nlist.map((y) => y + 1);\n";
+    expect(varToConst(loop).code).toBe(loop.replace("var", "const"));
+    const read = "var config = 1;\nfunction init() {\n  use(config);\n}\ninit();\n";
+    expect(varToConst(read).code).toBe(read.replace("var", "const"));
+  });
 
   it("still converts a name used as an index or read in its own block", () => {
     const code = "function f(list) {\n  var i = 1;\n  let j = 2;\n  list[i] = list[j];\n  return i;\n}\n";

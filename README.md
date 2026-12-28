@@ -148,8 +148,8 @@ The intended pattern: an orchestrating agent classifies an edit, sends the mecha
 `agent-booster`, and keeps the model for edits that need reasoning. `agent-booster route` does that
 for one file: it finds which transforms apply, runs them, and names the edits that need a model.
 
-Run against a file or a folder (not `--stdin`), it walks `.ts .tsx .js .jsx .mjs .cjs` files, skips
-`node_modules`, `dist` and dotfiles, and reports a change count per file. It is inspired by Ruflo's
+Run against files or folders (not `--stdin`), it walks `.ts .tsx .js .jsx .mjs .cjs` files, skips
+`node_modules`, `dist`, dotfiles and links, and reports a change count per file. It is inspired by Ruflo's
 Agent Booster module, written in pure TypeScript and regex: no WASM, no native bindings, no network.
 
 ### Transforms (6 implemented)
@@ -160,7 +160,7 @@ router and the sandbox runner all use that file.
 | Transform            | What it does                                                              |
 | -------------------- | ------------------------------------------------------------------------- |
 | `var-to-const`       | Convert `var`/`let` to `const` where the binding is never reassigned.     |
-| `remove-console`     | Strip `console.log/warn/error/debug/info/...` statements.                 |
+| `remove-console`     | Strip `console.log/warn/error/debug/info/...` statements. It keeps one whose arguments may do work, such as `console.log(await save())`. |
 | `add-logging`        | Inject `console.debug("[module] fn() called")` at function entry points.  |
 | `add-error-handling` | Wrap async functions lacking `try/catch` in a try/catch that re-throws.   |
 | `format-imports`     | Sort and group imports into node builtins, external, relative.            |
@@ -177,7 +177,7 @@ rather than regex, which is the next milestone. Pull requests welcome.
 ### Every command
 
 ```bash
-agent-booster <transform> <file-or-dir>      # transform a file or recurse a folder
+agent-booster <transform> <file-or-dir>...   # transform files, or recurse folders
 agent-booster <transform> --stdin            # read code from stdin, write the result to stdout
 agent-booster <transform> --stdin --json     # machine-readable result (for agents)
 agent-booster <transform> <path> --dry-run   # preview changes without writing

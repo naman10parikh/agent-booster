@@ -21,7 +21,7 @@
  *   cat file.ts | agent-booster format-imports --stdin
  */
 
-import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join, extname } from "node:path";
 import { search, formatHits } from "./memory-search.js";
 import { routeFile, formatPlan } from "./route.js";
@@ -48,10 +48,21 @@ function getFiles(path: string): string[] {
     if (entry.isDirectory()) {
       files.push(...getFiles(fullPath));
     } else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) {
-      files.push(fullPath);
+      // A link can lead to a file outside this folder, which nobody asked to change. A linked folder is left out too.
+      if (entry.isSymbolicLink()) console.error(`  ${fullPath}: skipped, it is a link to ${realpathSync(fullPath)}`);
+      else files.push(fullPath);
     }
   }
   return files;
+}
+
+/** Stop at an option that the command does not have: a mistyped --dry-run must never write to a file. */
+function checkOptions(command: string, args: string[], known: string[]): void {
+  const isKnown = (a: string): boolean => known.some((k) => a === k || (k.endsWith("=") && a.startsWith(k)));
+  const unknown = args.find((a) => a.startsWith("-") && !isKnown(a));
+  if (unknown === undefined) return;
+  console.error(`${command}: unknown option ${unknown}, so nothing was done. It takes ${known.join(", ")}`);
+  process.exit(1);
 }
 
 // ─── CLI ───
@@ -64,7 +75,7 @@ function main(): void {
 Agent Booster — Zero-LLM Code Transforms
 
 Usage:
-  agent-booster <transform> <file-or-dir>
+  agent-booster <transform> <file-or-dir>...
   agent-booster <transform> --stdin
   agent-booster list
 
@@ -133,7 +144,8 @@ Examples:
   }
 
   if (args[0] === "log") {
-    const n = Number(args[1]) || 20;
+    // `log 5` and `log -5` (as in `git log -5`) both mean the last five.
+    const n = Math.abs(Number(args.slice(1).find((a) => !a.startsWith("--")))) || 20;
     const runs = readRuns(n);
     if (args.includes("--json")) {
       console.log(JSON.stringify(runs));
@@ -160,15 +172,18 @@ Examples:
 
   if (args[0] === "route") {
     const start = Date.now();
+    checkOptions("route", args, ["--dry-run", "--json", "--only=", "--only"]);
     const dryRun = args.includes("--dry-run");
     const jsonOut = args.includes("--json");
-    const file = args
-      .slice(1)
-      .find((a) => !a.startsWith("-"));
+    const [file, ...more] = args.slice(1).filter((a) => !a.startsWith("-"));
     const onlyArg = args.find((a) => a === "--only" || a.startsWith("--only="));
     const only = onlyArg ? onlyArg.slice("--only=".length).split(",").filter(Boolean) : undefined;
     if (!file) {
       console.error("route: no file specified. Usage: agent-booster route <file>");
+      process.exit(1);
+    }
+    if (more.length > 0 && onlyArg !== "--only") {
+      console.error(`route: give one file, not ${more.length + 1}. Nothing was done`);
       process.exit(1);
     }
     try {
@@ -215,6 +230,7 @@ Examples:
     process.exit(1);
   }
 
+  checkOptions(transformName, args, ["--dry-run", "--json", "--stdin"]);
   const dryRun = args.includes("--dry-run");
   const jsonOutput = args.includes("--json");
   const useStdin = args.includes("--stdin");
@@ -236,8 +252,9 @@ Examples:
     return;
   }
 
-  const target = args.find((a) => !a.startsWith("-") && a !== transformName);
-  if (!target) {
+  // More than one, as the shell gives for `src/*.ts`.
+  const targets = args.slice(1).filter((a) => !a.startsWith("-"));
+  if (targets.length === 0) {
     console.error("No file or directory specified");
     process.exit(1);
   }
@@ -248,7 +265,8 @@ Examples:
     [];
 
   try {
-    for (const file of getFiles(target)) {
+    // The whole list first, so a path that does not exist stops the run before a file is changed.
+    for (const file of new Set(targets.flatMap(getFiles))) {
       const raw = readFileSync(file);
       const code = raw.toString("utf-8");
       const result = transform(code, file);
@@ -287,7 +305,7 @@ Examples:
     recordRun({
       ts: new Date().toISOString(),
       command: transformName,
-      args: [target],
+      args: targets,
       durationMs: Date.now() - runStart,
       outcome: "error",
       files: results.length,
@@ -306,7 +324,7 @@ Examples:
   recordRun({
     ts: new Date().toISOString(),
     command: transformName,
-    args: [target],
+    args: targets,
     durationMs: Date.now() - runStart,
     outcome: "ok",
     files: results.length,
@@ -333,10 +351,11 @@ Examples:
 /** sandbox-run command: dynamically import the E2B path so the SDK only loads when used. */
 async function runSandbox(rest: string[]): Promise<void> {
   const start = Date.now();
+  checkOptions("sandbox-run", rest, ["--json"]);
   const positional = rest.filter((a) => !a.startsWith("-"));
   const [transformName, file] = positional;
   const jsonOut = rest.includes("--json");
-  if (!transformName || !file) {
+  if (!transformName || !file || positional.length > 2) {
     console.error(
       "sandbox-run: usage: agent-booster sandbox-run <transform> <file>",
     );

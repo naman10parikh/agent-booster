@@ -61,7 +61,7 @@ const TOOLS: Record<string, {
   transform_remove_console: {
     description:
       "Strip console.log / console.warn / console.error (and other console.* methods) " +
-      "from the source code.",
+      "from the source code. Keeps a call whose arguments may do work, such as console.log(await save()).",
     inputSchema: {
       type: "object",
       properties: {
@@ -168,6 +168,12 @@ function handleRequest(req: JsonRpcRequest): void {
         capabilities: { tools: {} },
         serverInfo: { name: "agent-booster", version: "1.0.0" },
       });
+      break;
+    }
+
+    // A client asks this to see that the server is still there
+    case "ping": {
+      reply(id, {});
       break;
     }
 

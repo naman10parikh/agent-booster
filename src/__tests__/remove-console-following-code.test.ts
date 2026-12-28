@@ -11,6 +11,6 @@ describe("remove-console keeps the code after the call", () => {
   });
 
   it("still removes a whole call with nested brackets", () => {
-    expect(removeConsole("console.log(f(g(1)), 2);\nsave();\n").code).toBe("save();\n");
+    expect(removeConsole("console.log(String(Number(1)), 2);\nsave();\n").code).toBe("save();\n");
   });
 });

@@ -20,7 +20,7 @@ npm name `agent-booster` belongs to a different project, so do not `npm i agent-
 
 | Command | What it does |
 | --- | --- |
-| `<transform> <file-or-dir> [--dry-run] [--json]` | Run one transform over a file or a folder (`.ts .tsx .js .jsx .mjs .cjs`, skipping `node_modules`, `dist` and dotfiles). |
+| `<transform> <file-or-dir>... [--dry-run] [--json]` | Run one transform over files or folders (`.ts .tsx .js .jsx .mjs .cjs`, skipping `node_modules`, `dist`, dotfiles and links). |
 | `<transform> --stdin [--json]` | Read code from stdin, write the result (or `{code, changes, description}`) to stdout. |
 | `list` | List the six transforms. |
 | `route <file> [--dry-run] [--json] [--only=t1,t2]` | Find the mechanical edits in a file, run them for free, and name the edits that need a model. |
@@ -41,7 +41,7 @@ optional `filename` for its label) and returns
 | Tool | What it does |
 | --- | --- |
 | `transform_var_to_const` | `var`/`let` to `const` where the binding is never reassigned. |
-| `transform_remove_console` | Strip `console.*` statements. |
+| `transform_remove_console` | Strip `console.*` statements, but not one whose arguments may do work. |
 | `transform_add_logging` | Add a `console.debug` line at each function entry. |
 | `transform_add_error_handling` | Wrap async functions that lack try/catch. |
 | `transform_format_imports` | Sort and group imports: builtins, external, relative. |
@@ -71,11 +71,15 @@ run the real CLI on sample input.
 ## What not to do
 
 - Never make a network call or require an API key in a transform.
-- Never let a transform rewrite code it is unsure about. Known gaps, where the output can be wrong:
-  - `var-to-const`: a `var` in a loop that a closure keeps (each turn then has its own value), a `var` read by a
-    function that is called above it, and a `var` in one `case` that another `case` reads (both then throw).
-  - All transforms: code in a template that sits inside another template is read as code, not as text.
-- `var-to-const` leaves `let a = 1, b = 2` alone, and `format-imports` a file with an import that spans lines.
+- Never let a transform rewrite code it is unsure about. One known gap, where the output can be wrong: in a script that a
+  page loads without modules, a top-level `var` is also `window.name` for the other scripts, and a `const` is not.
+- Left alone on purpose:
+  - `var-to-const`: `let a = 1, b = 2`, a `var` in a loop that a function keeps, one that a function called above it
+    reads, and one in a `case`.
+  - `remove-console`: a call whose arguments may do work, such as `console.log(await save())`. A call to a function that
+    it does not know counts as work.
+  - `format-imports`: a file with an import that spans lines.
+- An option that a command does not have, such as a mistyped `--dry-run`, stops the run before anything is written.
 - Never trust `--dry-run` alone: it prints counts, not the new code. Run on committed files, then read `git diff`.
 - Never run `route` blindly: `remove-console` and `add-logging` undo each other, so pass `--only=`. Keep the
   equals sign: `--only x`, an empty `--only=` or a misspelled name stops with an error and writes nothing.
