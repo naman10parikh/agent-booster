@@ -149,8 +149,16 @@ function replyError(id: JsonRpcId, code: number, message: string): void {
   send({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
+/** An object with a method name; its id, if it has one, is a string, a number or null. */
+function isRequest(msg: unknown): msg is JsonRpcRequest {
+  const { method, id = null } = Object(msg) as { method?: unknown; id?: unknown };
+  return typeof method === "string" && (id === null || typeof id === "string" || typeof id === "number");
+}
+
 function handleRequest(req: JsonRpcRequest): void {
-  const id = req.id ?? null;
+  // Without an id it is a notification, which gets no answer.
+  if (req.id === undefined) return;
+  const id = req.id;
 
   switch (req.method) {
     // MCP initialize handshake
@@ -162,10 +170,6 @@ function handleRequest(req: JsonRpcRequest): void {
       });
       break;
     }
-
-    // Notification — no response needed
-    case "notifications/initialized":
-      break;
 
     // List available tools
     case "tools/list": {
@@ -181,12 +185,13 @@ function handleRequest(req: JsonRpcRequest): void {
 
     // Invoke a tool
     case "tools/call": {
-      const params = req.params as { name?: string; arguments?: Record<string, unknown> };
+      const params = req.params as { name?: unknown; arguments?: Record<string, unknown> } | null | undefined;
       const toolName = params?.name;
       const toolArgs = params?.arguments ?? {};
 
-      if (!toolName || !(toolName in TOOLS)) {
-        replyError(id, -32602, `Unknown tool: ${String(toolName)}`);
+      // hasOwn, because "toString" is `in` every object.
+      if (typeof toolName !== "string" || !Object.hasOwn(TOOLS, toolName)) {
+        replyError(id, -32602, `Unknown tool: ${JSON.stringify(toolName)}`);
         break;
       }
 
@@ -214,10 +219,22 @@ function handleRequest(req: JsonRpcRequest): void {
     }
 
     default:
-      if (id !== null && id !== undefined) {
-        replyError(id, -32601, `Method not found: ${req.method}`);
-      }
+      replyError(id, -32601, `Method not found: ${req.method}`);
   }
+}
+
+function handleLine(line: string): void {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  let msg: unknown;
+  try {
+    msg = JSON.parse(trimmed);
+  } catch {
+    replyError(null, -32700, "Parse error");
+    return;
+  }
+  if (isRequest(msg)) handleRequest(msg);
+  else replyError(null, -32600, "Invalid Request");
 }
 
 // Read newline-delimited JSON from stdin
@@ -227,18 +244,10 @@ process.stdin.on("data", (chunk: string) => {
   buffer += chunk;
   const lines = buffer.split("\n");
   buffer = lines.pop() ?? "";       // keep partial last line in buffer
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const req = JSON.parse(trimmed) as JsonRpcRequest;
-      handleRequest(req);
-    } catch {
-      send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
-    }
-  }
+  for (const line of lines) handleLine(line);
 });
 process.stdin.on("end", () => {
+  handleLine(buffer);               // the last line may have no newline
   // Exit only once the replies already written have been flushed.
   process.stdout.write("", () => process.exit(0));
 });
