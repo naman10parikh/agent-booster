@@ -111,15 +111,23 @@ recency_weight() {
   fi
 }
 
+# The text of a file without the bytes that are not UTF-8. For one such byte (an old Latin-1 letter, an emoji cut in
+# half) grep would pass over the whole line.
+text_of() {
+  iconv -c -f UTF-8 -t UTF-8 "$1" 2>/dev/null || true
+}
+
 # Score a file: count matching term occurrences (BM25-like term frequency)
 score_file() {
   local file="$1"
   local total_hits=0
+  local text
+  text=$(text_of "$file")
 
   for term in "${TERMS[@]}"; do
     # Case-insensitive match count
     local hits
-    hits=$(grep -ciF -e "$term" "$file" 2>/dev/null | tr -d '[:space:]' || true)
+    hits=$(grep -ciF -e "$term" <<< "$text" 2>/dev/null | tr -d '[:space:]' || true)
     hits=${hits:-0}
     [ -z "$hits" ] && hits=0
     total_hits=$((total_hits + hits))
@@ -152,13 +160,13 @@ extract_context() {
       best_score=$line_score
       best_line=$line_num
     fi
-  done < <(grep -niF -e "${TERMS[0]}" "$file" 2>/dev/null | head -20)
+  done < <(text_of "$file" | grep -niF -e "${TERMS[0]}" 2>/dev/null | head -20)
 
   if [ "$best_line" -gt 0 ]; then
     local start=$((best_line - context_lines))
     [ "$start" -lt 1 ] && start=1
     local end=$((best_line + context_lines))
-    sed -n "${start},${end}p" "$file" 2>/dev/null
+    text_of "$file" | sed -n "${start},${end}p" 2>/dev/null
   fi
 }
 

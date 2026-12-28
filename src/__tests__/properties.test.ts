@@ -21,26 +21,39 @@ function attempt<T>(make: () => T): T | undefined {
 }
 const CODE_AS_TEXT = '\nconsole.log(1);\nvar a = 1;\nlet b = 2;\nasync function t() {\n}\nimport x from "./x"\nimport y from "y"\n';
 const value = (): string =>
-  pick(["-0.5", "NaN", '"{"', '"}"', '"it\'s é😀"', "'var a = 1;'", "'a); b'", "/[\"'/]{/", "[1, 2]", "{ status: 404 }", "new Error('no')", `\`${CODE_AS_TEXT}\``]);
+  pick(["-0.5", "NaN", '"{"', '"}"', '"it\'s é😀"', "'var a = 1;'", "'a); b'", "/[\"'/]{/", "[1, 2]", "{ status: 404 }", "new Error('no')", `\`${CODE_AS_TEXT}\``, `\`{\${[1].map(() => \`${CODE_AS_TEXT}\`)}\``, '((s) => /`/.test(s))("`")']);
 const comment = (): string => pick(["", " // it's {", "// n", " /* } */", `/*${CODE_AS_TEXT}\`*/`]);
-function statement(depth = 0): string {
+/** A statement inside function f1 only calls functions with a higher number, so no program calls itself for ever. */
+function statement(depth = 0, inside = -1): string {
   const [x, y, z] = [pick(["a", "b", "c"]), pick(["a", "b", "c"]), value()];
   const when = pick(["if (1)", "if (0)", 'if (/^x:\\/\\//.test("x://"))']);
-  const block = (): string => `{\n${some(4, () => statement(depth + 1)).join("\n")}\n}`;
-  if (depth < 2 && rnd(6) === 0) return pick([`${when} ${block()}`, `function f${rnd(99)}() ${block()}`]);
+  const loop = "for (const i of [1, 2])";
+  const f = inside + 1 + rnd(3);
+  const u = `u${rnd(1e6)}`; // a name that nothing else uses, so nothing else keeps its var
+  const block = (within = inside): string => `{\n${some(4, () => statement(depth + 1, within)).join("\n")}\n}`;
+  if (depth < 2 && rnd(4) === 0)
+    return pick([
+      `${when} ${block()}`, `function f${f}() ${block(f)}`, `${loop} ${block()}`, `${loop} ${when} ${block()}`, `do ${block()} while (0);`,
+      `switch (${1 + rnd(2)}) {\ncase 1:\n${statement(2, inside)}\n${pick(["", "break;"])}\ncase 2:\n${statement(2, inside)}\n}`,
+    ]);
   return pick([
     `var ${x} = ${z};`, `let ${x} = ${z};`, `var ${x};`, `var ${x} = 1, ${y}`, `let ${x} = { a: 1,\n b: 2 }, ${y} = 2;`,
     `${x} = ${z};`, `${x} += 1;`, `--${x};`, `${x} = ${y}`, `[${x}, ${y}] = [${y}, ${x}];`, `({ k: a = 1, ${x} } = { b: 2 });`,
     `${when} var ${x} = 2;`, `${when} [${x}, ${y}] = [1, 2];`, `for (${x} of [1, 2]) out(3);`, `for (var ${x} in { k: 1 }) out(4);`,
-    `out(${x});`, `out(${z});`, `out(\`\${${x}++}\`);`, "(out(5));", comment(),
+    `out(${x});`, `out(${z});`, `out(\`\${${x}++}\`);`, "(out(5));", comment(), `out({ ...${x} });`, `out(\`\${[${x}, ${y}] = [${y}, ${x}]}\`);`,
+    `${loop} { var ${x} = i; keep.push(${pick([`() => out(${x})`, `{ f() { out(${x}); } }.f`])}); }`, "keep.splice(0).forEach((k) => k());",
+    `switch (${1 + rnd(2)}) { case 1: var ${u} = 1; case 2: out(typeof ${u}); }`, `out({ ...${u} });\nvar ${u} = 1;`,
+    `g${u}();\nvar ${u} = 1;\nfunction g${u}() { ${pick([`out(typeof ${u});`, `h${u}(); }\nfunction h${u}() { out(typeof ${u});`])} }`,
+    `typeof f${f} === "function" && f${f}();`, `var ${x} = typeof f${f} === "function" ? f${f}() : 1;`,
     `console.log(${z});`, `${when}${comment()}\nconsole.log(${z});`, `${when} out(6); else\nconsole.error(1);`,
+    `console.log(${pick(["out(7)", "\`\${out(8)}\`", "[9].map(out)", `${x}++`, `${x} = 4`, "String(1)", "out\`10\`"])});`,
   ]);
 }
 const IMPORT = /^import [^;`]*;.*\n/gm;
 const imports = ['import p from "./p";', 'import q from "q"; // it\'s', "import {\n  r,\n} from 'r';", 'import "./s.css";'];
 const program = (): string => {
-  const head = [...pick([[], ["#!/usr/bin/env node"]]), ...some(3, () => pick(imports)), ...some(4, statement)];
-  const body = [...some(4, statement), `${pick(["return", "throw"])} ${value()};`];
+  const head = [...pick([[], ["#!/usr/bin/env node"]]), ...some(3, () => pick(imports)), ...some(6, statement)];
+  const body = [...some(4, statement), "keep.forEach((k) => k());", `${pick(["return", "throw"])} ${value()};`];
   return [...head, `async function load(${pick(["", "id = 1", "id = (1)"])}) {`, ...body, "}", "return load();\n"].join("\n");
 };
 const AsyncFunction = (async () => {}).constructor as FunctionConstructor;
@@ -48,9 +61,9 @@ const AsyncFunction = (async () => {}).constructor as FunctionConstructor;
 async function run(code: string): Promise<string | undefined> {
   const seen: string[] = [];
   const note = (how: string) => (x: unknown) => void seen.push(`${how} ${typeof x} ${x instanceof Error ? x : JSON.stringify(x)}`);
-  const main = attempt(() => new AsyncFunction("out", "console", '"use strict";' + code.replace(/^#!.*/, "").replace(IMPORT, "")));
+  const main = attempt(() => new AsyncFunction("out", "console", "keep", '"use strict";' + code.replace(/^#!.*/, "").replace(IMPORT, "")));
   Object.assign(globalThis, { a: 0, b: 0, c: 0 }); // so a program goes on past a name it never declared
-  await main?.(note("out"), { log() {}, error() {}, debug() {} }).then(note("returned"), note("threw"));
+  await main?.(note("out"), { log() {}, error() {}, debug() {} }, []).then(note("returned"), note("threw"));
   return main && seen.join("\n");
 }
 
@@ -80,7 +93,7 @@ function line(): Line {
   const good = { name: "transform_var_to_const", arguments: { code: `var a = "${"é😀".repeat(rnd(9) ? 1 : 9999)}\u{2028}\u{2029}";` } };
   const bad = pick([null, undefined, 12, "x", [], { name: 12 }, { name: { toString: 1 } }, { name: "toString", arguments: { code: "" } }, { name: good.name, arguments: { code: null } }]);
   return pick<Line>([
-    [rpc({ id, method: pick(["initialize", "tools/list"]), params: bad }), { id }],
+    [rpc({ id, method: pick(["initialize", "tools/list", "ping"]), params: bad }), { id }],
     [rpc({ id, method: "tools/call", params: good }), { id }],
     [rpc({ id, method: "tools/call", params: bad }), { id, code: -32602 }],
     [rpc({ id, method: pick(["toString", "", "notifications/initialized"]), params: bad }), { id, code: -32601 }],

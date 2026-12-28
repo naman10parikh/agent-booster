@@ -16,6 +16,7 @@ it("the MCP server answers each request once, a notification never, and a line t
     { id: 4, method: "tools/call", params: { name: "transform_var_to_const", arguments: { code } } }, // the two line ends go as they are
     { method: "notifications/cancelled", params: { requestId: 4 } },
     { method: "tools/list" },
+    { id: 6, method: "ping" },
     { id: 5, method: "tools/list" }, // sent with no newline after it
   ].map((line) => (typeof line === "string" ? line : JSON.stringify({ jsonrpc: "2.0", ...line })));
 
@@ -30,7 +31,9 @@ it("the MCP server answers each request once, a notification never, and a line t
     [2, -32602],
     [3, -32601],
     [4, undefined],
+    [6, undefined],
     [5, undefined],
   ]);
+  expect(answers[7].result).toEqual({}); // the MCP standard asks for an empty result
   expect(JSON.parse(answers[6].result.content[0].text).code).toBe(code.replace("var", "const"));
 });

@@ -17,13 +17,44 @@ export type TransformFn = (code: string, filename: string) => TransformResult;
 
 /**
  * The code with its text blanked, so that words and brackets in it are never read as code: strings,
- * templates and regular expressions become `_`, comments become spaces. Every character keeps its place.
+ * templates and regular expressions become `_`, comments become spaces. The code in the `${ }` of a template
+ * stays, in `[ ]`. Every character keeps its place.
  */
 export function blankText(code: string): string {
-  return code.replace(
-    /^#!.*|\/\/.*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/(?<=(?:[=(,:[!&|?{;+]|\breturn)\s*\/)(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//g,
-    (text) => text.replace(/[^\n]/g, /^(?:#|\/[/*])/.test(text) ? " " : "_"),
-  );
+  const blank = (text: string, by = "_"): string => text.replace(/[^\n]/g, by);
+  // In code: the next comment, string or regular expression, or a character that opens or closes the rest.
+  const inCode =
+    /^#!.*|\/\/.*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|\/(?<=(?:[=(,:[!&|?{;+>]|\breturn)\s*\/)(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/|[`{}]/g;
+  const inTemplate = /\\[\s\S]|`|\$\{/g;
+  const unclosed = new Set<number>(); // where a ` stands that nothing closes: it opens no template
+  for (;;) {
+    const open: number[] = []; // each open template by its place, and each open brace in its code as -1
+    const inText = (): boolean => (open[open.length - 1] ?? -1) >= 0;
+    let bare = "";
+    for (let at = 0; at < code.length; ) {
+      const isText = inText();
+      const find = isText ? inTemplate : inCode;
+      find.lastIndex = at;
+      const { 0: token, index } = find.exec(code) ?? { 0: "", index: code.length };
+      bare += isText ? blank(code.slice(at, index)) : code.slice(at, index);
+      at = index + token.length;
+      if (token === "`" && (isText || !unclosed.has(index))) {
+        if (isText) open.pop();
+        else open.push(index);
+        bare += "_";
+      } else if (isText) {
+        if (token === "${") open.push(-1);
+        bare += token === "${" ? "_[" : blank(token);
+      } else if (/^[`{}]?$/.test(token)) {
+        if (token === "{" && open.length > 0) open.push(-1);
+        if (token === "}") open.pop();
+        bare += token === "}" && inText() ? "]" : token;
+      } else bare += blank(token, /^(?:#|\/[/*])/.test(token) ? " " : "_");
+    }
+    const left = open.filter((place) => place >= 0);
+    if (left.length === 0) return bare;
+    for (const place of left) unclosed.add(place);
+  }
 }
 
 export function varToConst(code: string): TransformResult {
@@ -31,22 +62,91 @@ export function varToConst(code: string): TransformResult {
   const bare = blankText(code);
   // `[a, b] = [b, a]`, `({ a = 1, b } = x)` and `for (a of list)` reassign a name with no `a =`.
   // The patterns are collected once, so a large data table in the file stays fast.
-  const patterns = (bare.match(/(?:(?:^|[;{}(])\s*[\[{]|(?:\)|\belse)\s*\[)(?:[^;=]|=(?=[^,;=[\]{}()]+[,\]}]))*[\]}]\s*(?:=(?![=>])|of\b)/gm) ?? []).join("\n");
+  const patterns = (bare.match(/(?:(?:^|[;{}(=[]|=>|\breturn)\s*[\[{]|(?:\)|\belse)\s*\[)(?:[^;=]|=(?=[^,;=[\]{}()]+[,\]}]))*[\]}]\s*(?:=(?![=>])|of\b)/gm) ?? []).join("\n");
   const assignedByPattern = (name: string): boolean =>
     new RegExp(`\\b${name}\\b`).test(patterns) || new RegExp(`\\(\\s*${name}\\s+(?:of|in)\\b`).test(code);
-  // A var is visible after its block closes; a const is not.
-  const readPastBlock = (name: string, from: number): boolean => {
+  // The end of the statement that starts at `from`: a `;`, the end of its block, or a line that starts with a new word.
+  const statementEnd = (from: number): number => {
+    const nextLine = /(?<=[\w$)\]}][ \t\r]*)\n\s*(?!(?:in|instanceof|as|satisfies)\b)[\w$]/y;
+    let end = from;
+    for (let depth = 0; end < bare.length; end++) {
+      nextLine.lastIndex = end;
+      if ("([{".includes(bare[end])) depth++;
+      else if (")]}".includes(bare[end]) && --depth < 0) break;
+      else if (depth === 0 && (bare[end] === ";" || nextLine.test(bare))) break;
+    }
+    return end;
+  };
+  // The end of the function that starts at `from`. A brace that opens right behind another one is its body.
+  const functionEnd = (from: number): number => {
+    let end = from;
+    for (let depth = 0; end < bare.length; end++) {
+      if ("([{".includes(bare[end])) depth++;
+      else if (")]}".includes(bare[end]) && --depth <= 0 && bare[end] === "}" && !/^\}\s*\{/.test(bare.slice(end, end + 99))) break;
+    }
+    return end;
+  };
+  // The end of the block that `from` is in.
+  const blockEnd = (from: number): number => {
     let end = from;
     for (let depth = 0; end < bare.length && depth >= 0; end++) {
       if (bare[end] === "{") depth++;
       else if (bare[end] === "}") depth--;
     }
-    return new RegExp(`\\b${name}\\b`).test(code.slice(end));
+    return end;
   };
+  // A var is visible after its block closes; a const is not.
+  const readPastBlock = (name: string, from: number): boolean => new RegExp(`\\b${name}\\b`).test(code.slice(blockEnd(from)));
+  // The name as a variable: `a` and `...a`, but not `b.a`.
+  const uses = (name: string, text: string): boolean => new RegExp(`(?<!(?<!\\.\\.)\\.|[\\w$])${name}\\b`).test(text);
   // `var App = App || {}`, a var that repeats a parameter, a read above the line: a const throws.
   const readBeforeSet = (name: string, from: number): boolean =>
-    new RegExp(`(?<![.\\w$])${name}\\b`).test(code.slice(0, from)) ||
-    new RegExp(`^var\\s+${name}\\s*=\\s*[^;\\n]*(?<![.\\w$])${name}\\b`).test(code.slice(from));
+    uses(name, code.slice(0, from)) || uses(name, /^var\s+\w+(\s*=[^;\n]*)/.exec(code.slice(from))?.[1] ?? "");
+
+  // One pass over the words and brackets, for what a var does and a const does not. A bracket keeps the word before
+  // it, so the brace of `for (...) {` knows its `for`.
+  const vars = new Map<number, { inLoop: boolean; block?: { word: string; at: number } }>();
+  const functions: number[] = []; // where a function, a class or a method starts
+  const open: { word: string; at: number; inLoop: boolean; around: boolean }[] = [];
+  let [word, last, inLoop, around] = ["", "", false, false];
+  for (const { 0: token, index } of bare.matchAll(/[\w$]+|=>|[^\s\w$]/g)) {
+    if (token === "var") vars.set(index, { inLoop, block: open.filter(({ at }) => bare[at] === "{").pop() });
+    const isLoop = last === "do" || (last === ")" && /^(?:for|while|await)$/.test(word));
+    const isMethod = last === ")" && !/^(?:if|for|while|switch|catch|with|await)$/.test(word) && /^(?::[^;=?()]*)?\{/.test(bare.slice(index, index + 200));
+    if (isMethod || /^(?:=>|function|class)$/.test(token)) functions.push(index);
+    if ("([{".includes(token)) {
+      open.push({ word, at: index, inLoop, around });
+      around = inLoop ||= isLoop && token === "{";
+      word = token;
+    } else if (")]}".includes(token)) ({ word, inLoop, around } = open.pop() ?? { word: "", inLoop: false, around: false });
+    else {
+      // The body of a loop can also be one statement, up to its `;`.
+      inLoop = token === ";" ? around : inLoop || isLoop;
+      word = token;
+    }
+    last = token;
+  }
+  // Each turn of a loop makes a new const, but there is only one var: a function that keeps it sees its last value.
+  const keptInLoop = (name: string, from: number): boolean => {
+    const first = functions.find((at) => at > from) ?? code.length;
+    return vars.get(from)?.inLoop === true && uses(name, code.slice(first, blockEnd(from)));
+  };
+  // `init(); var a = 1; function init() { use(a); }`: such a function can run above its own line, where a const throws.
+  const readByCallAbove = (name: string, from: number): boolean => {
+    const words = (text: string): string[] => text.match(/(?<!(?<!\.\.)\.|[\w$])[\w$]+/g) ?? [];
+    const ran = new Set(words(bare.slice(vars.get(from)?.block?.at ?? 0, statementEnd(from))));
+    const below = [...bare.slice(0, blockEnd(from)).matchAll(/\bfunction\b[\s*]*([\w$]+)/g)].filter((m) => m.index > from);
+    // A Set also goes over what is added on the way: the functions that a called function calls.
+    for (const called of ran) {
+      for (const f of below) {
+        if (f[1] !== called) continue;
+        const inside = words(bare.slice(f.index, functionEnd(f.index)));
+        if (inside.includes(name)) return true;
+        inside.forEach((w) => ran.add(w));
+      }
+    }
+    return false;
+  };
   // The names after a comma in `var a = 1, b;`. They are not checked, so such a list is left whole.
   const laterNames = (text: string, from: number): string[] => {
     const names: string[] = [];
@@ -66,14 +166,16 @@ export function varToConst(code: string): TransformResult {
   const inLists = new Set([...bare.matchAll(/\bvar\s/g)].flatMap((m) => laterNames(bare, m.index + 4)));
   const isRepeated = (name: string): boolean =>
     inLists.has(name) || (bare.match(new RegExp(`\\b(?:var|function)\\s+${name}\\b`, "g")) ?? []).length > 1;
+  // In a `case`, the next `case` can read a var that was never set: a const throws.
+  const isInCase = (from: number): boolean => vars.get(from)?.block?.word === "switch";
   // `if (x) var a = 1;`: a const cannot be the whole body of an if, an else or a loop.
   const isBody = (from: number): boolean => /\b(?:if|else|for|while|do|with)\b[^;{}]*$/.test(bare.slice(0, from));
   let result = code.replace(/\bvar\s+(\w+)\s*=/g, (_match, name: string, offset: number) => {
     // A blank here means that the declaration is text in a string or a comment.
-    if (bare[offset] !== "v" || laterNames(bare, offset).length > 0 || isRepeated(name) || isBody(offset)) return _match;
+    if (bare[offset] !== "v" || laterNames(bare, offset).length > 0 || isRepeated(name) || isBody(offset) || isInCase(offset)) return _match;
     const reassignPattern = new RegExp(`\\b${name}\\s*(?:[-+*/%&|^]|\\*\\*|<<|>>>?|&&|\\|\\||\\?\\?)?=(?!=)`, "g");
     const matches = code.match(reassignPattern);
-    if (matches && matches.length <= 1 && !assignedByPattern(name) && !readPastBlock(name, offset) && !readBeforeSet(name, offset) && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(code)) {
+    if (matches && matches.length <= 1 && !assignedByPattern(name) && !readPastBlock(name, offset) && !readBeforeSet(name, offset) && !keptInLoop(name, offset) && !readByCallAbove(name, offset) && !new RegExp(`(?:\\+\\+|--)\\s*\\b${name}\\b|\\b${name}\\s*(?:\\+\\+|--)`).test(code)) {
       changes++;
       return `const ${name} =`;
     }
@@ -99,6 +201,10 @@ export function varToConst(code: string): TransformResult {
 export function removeConsole(code: string): TransformResult {
   let changes = 0;
   const bare = blankText(code);
+  // Calls that only read. A console call goes with the calls in its arguments, so it goes only when these are all.
+  const reads =
+    /(?<![\w$])(?:function|return|typeof|if|Math\.\w+|String|Number|Boolean|Date|Error|Set|Map|parseInt|parseFloat|isArray|stringify|keys|values|entries|fromEntries|now|has|join|slice|concat|includes|indexOf|split|replace|replaceAll|trim|trimStart|trimEnd|repeat|padStart|padEnd|substring|substr|charAt|startsWith|endsWith|toUpperCase|toLowerCase|toString|toFixed|toPrecision|toISOString|toLocale(?:Date|Time)?String|inspect|(?:bg)?(?:[Bb]lack|[Rr]ed|[Gg]reen|[Yy]ellow|[Bb]lue|[Mm]agenta|[Cc]yan|[Ww]hite|[Gg]r[ae]y)(?:Bright)?|bold|dim|italic|underline|inverse)\s*\(|\.(?:map|filter)\s*\((?=\s*(?:\(|function\b|[\w$]+\s*=>))/g;
+  const work = /[\w$)\]]\s*(?:\?\.\s*)?\(|\+\+|--|<<=|>>=|[^=!<>]=(?![=>])|\b(?:await|yield|delete)\b/;
   const result = code.replace(
     /^[ \t]*console\.(log|warn|error|debug|info|trace|dir|table|time|timeEnd|group|groupEnd)\([\s\S]*?\);[ \t]*\n?/gm,
     (match: string, _method: string, offset: number) => {
@@ -113,6 +219,9 @@ export function removeConsole(code: string): TransformResult {
       let end = call.indexOf("(") + 1;
       for (let depth = 1; depth > 0; end++) depth += call[end] === "(" ? 1 : call[end] === ")" ? -1 : 0;
       if (!/^;\s*$/.test(call.slice(end))) return match;
+      // `console.log(await save())` and `console.log(n++)` do work, and so does a tagged template: that must stay.
+      const isTag = (m: RegExpExecArray): boolean => call[m.index] === match[m.index];
+      if (work.test(call.slice(call.indexOf("(") + 1, end - 1).replace(reads, ";(")) || [...match.matchAll(/[\w$)\]]`/g)].some(isTag)) return match;
       changes++;
       return "";
     },
