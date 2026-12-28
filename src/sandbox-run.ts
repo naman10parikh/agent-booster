@@ -20,7 +20,7 @@
 
 import { readFileSync } from "node:fs";
 import { Sandbox } from "@e2b/sdk";
-import { transforms } from "./transforms.js";
+import { blankText, transforms } from "./transforms.js";
 
 export interface SandboxRunResult {
   sandboxId: string;
@@ -37,7 +37,7 @@ export interface SandboxRunResult {
  * (serialized from the host registry) plus a thin runner, so the untrusted source is processed
  * entirely within the microVM. Returns a JSON line on stdout.
  */
-function buildDriver(transformSource: string): string {
+export function buildDriver(transformSource: string): string {
   return `${transformSource}
 import { readFileSync } from "node:fs";
 const code = readFileSync("/tmp/input.src", "utf8");
@@ -48,17 +48,17 @@ process.stdout.write(JSON.stringify(res));
 
 /**
  * Serialize a transform function for in-sandbox execution. The registry holds named functions;
- * we emit the function body bound to a stable name `__transform`.
+ * we emit the function body bound to a stable name `__transform`, after the one helper it may call.
  */
-function serializeTransform(name: string): string {
-  const fn = transforms[name];
+export function serializeTransform(name: string): string {
+  const fn = Object.hasOwn(transforms, name) ? transforms[name] : undefined;
   if (!fn) {
     throw new Error(
       `Unknown transform: ${name}. Available: ${Object.keys(transforms).join(", ")}`,
     );
   }
   // `fn.toString()` yields `function varToConst(code) {...}`; rebind to __transform.
-  return `const __transform = ${fn.toString()};`;
+  return `${blankText.toString()}\nconst __transform = ${fn.toString()};`;
 }
 
 /**

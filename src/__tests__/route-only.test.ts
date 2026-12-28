@@ -21,6 +21,12 @@ describe("route --only", () => {
     }
   });
 
+  it("a name that every object has is not a transform", () => {
+    const out = spawnSync("node", [CLI, "toString", "--stdin", "--json"], { input: SRC, encoding: "utf8" });
+    expect(out.stderr).toContain("Unknown transform: toString");
+    expect(out.status).toBe(1);
+  });
+
   it("still runs the transform it names", () => {
     expect(route("--only=remove-console")).toEqual({ status: 0, code: "var a = 1;\n" });
   });

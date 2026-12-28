@@ -174,8 +174,11 @@ export function routeFile(
   file: string,
   opts: { dryRun?: boolean; only?: string[] } = {},
 ): RoutePlan {
-  const code = readFileSync(file, "utf8");
+  const raw = readFileSync(file);
+  const code = raw.toString("utf8");
   const plan = routeCode(code, file, opts);
+  // Bytes that are not UTF-8 would be written back as U+FFFD, so leave such a file alone.
+  if (plan.totalChanges > 0 && !Buffer.from(code, "utf8").equals(raw)) throw new Error(`${file} is not UTF-8 text, nothing was written`);
   if (!opts.dryRun && plan.totalChanges > 0) {
     writeFileSync(file, plan.code);
   }

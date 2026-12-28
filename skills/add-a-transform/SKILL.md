@@ -38,7 +38,8 @@ of the README instead.
    - be a no-op (`changes: 0`, original `code`) when nothing matches,
    - have zero runtime dependencies (Node builtins only),
    - stay self-contained: `sandbox-run` sends the function's own source text into the
-     sandbox, so it may not call helpers defined elsewhere in the file.
+     sandbox, so the only helper it may call is `blankText`, which is sent along. Use that to
+     tell code from the text in strings, templates and comments.
 
 3. **Put it in `src/transforms.ts`, and only there:** export the function and add it to
    the exported `transforms` map. The CLI (`src/index.ts`), the router (`route.ts`) and the

@@ -9,6 +9,12 @@ describe("remove-console leaves a call it cannot remove safely", () => {
     "list.forEach((x) =>\n  console.log(x));\nsave();\n",
     "console.log('a); b');\nsave();\n",
     "console.log(list.map((x) => { go(x); return x; }));\nsave();\n",
+    "if (dry)\n  /* eslint-disable-next-line no-console */\n  console.log('dry run');\nsave();\n",
+    "if (dry)// preview\n  console.log('dry run');\nsave();\n",
+    "console.log(a /* ); */);\nsave();\n",
+    "const x = ok ? 1 :\n  console.log('no');\nsave();\n",
+    "const x = y\nconsole.log(x);\n(function () {})();\n",
+    "const code = `\nfoo();\nconsole.log(1);\n`;\n",
   ];
   for (const code of unsafe) {
     it(JSON.stringify(code), () => {

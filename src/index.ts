@@ -206,7 +206,8 @@ Examples:
   }
 
   const transformName = args[0] as string;
-  const transform = transforms[transformName];
+  // hasOwn, because every object has a "toString" and a "constructor".
+  const transform = Object.hasOwn(transforms, transformName) ? transforms[transformName] : undefined;
 
   if (!transform) {
     console.error(`Unknown transform: ${transformName}`);

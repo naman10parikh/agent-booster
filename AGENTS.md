@@ -72,9 +72,10 @@ run the real CLI on sample input.
 
 - Never make a network call or require an API key in a transform.
 - Never let a transform rewrite code it is unsure about. Known gaps, where the output can be wrong:
-  - `add-strict`: a file that starts with `#!`. The directive goes above that line.
-  - `var-to-const`: `let a = 1, b = 2`. Only the first name is checked for reassignment.
-  - `format-imports`: a multi-line import after another import, relative or external. The import can be split.
+  - `var-to-const`: a `var` in a loop that a closure keeps (each turn then has its own value), a `var` read by a
+    function that is called above it, and a `var` in one `case` that another `case` reads (both then throw).
+  - All transforms: code in a template that sits inside another template is read as code, not as text.
+- `var-to-const` leaves `let a = 1, b = 2` alone, and `format-imports` a file with an import that spans lines.
 - Never trust `--dry-run` alone: it prints counts, not the new code. Run on committed files, then read `git diff`.
 - Never run `route` blindly: `remove-console` and `add-logging` undo each other, so pass `--only=`. Keep the
   equals sign: `--only x`, an empty `--only=` or a misspelled name stops with an error and writes nothing.
