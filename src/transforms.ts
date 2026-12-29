@@ -61,10 +61,13 @@ export function varToConst(code: string): TransformResult {
   let changes = 0;
   const bare = blankText(code);
   // `[a, b] = [b, a]`, `({ a = 1, b } = x)` and `for (a of list)` reassign a name with no `a =`.
+  // So do `(a) = 1` and `++(a)`, and in TypeScript `a! += 1`, `(a as any)++` and `(<any>a) = 1`.
   // The patterns are collected once, so a large data table in the file stays fast.
   const patterns = (bare.match(/(?:(?:^|[;{}(=[]|=>|\breturn)\s*[\[{]|(?:\)|\belse)\s*\[)(?:[^;=]|=(?=[^,;=[\]{}()]+[,\]}]))*[\]}]\s*(?:=(?![=>])|of\b)/gm) ?? []).join("\n");
   const assignedByPattern = (name: string): boolean =>
-    new RegExp(`\\b${name}\\b`).test(patterns) || new RegExp(`\\(\\s*${name}\\s+(?:of|in)\\b`).test(code);
+    new RegExp(`\\b${name}\\b`).test(patterns) || new RegExp(`\\(\\s*${name}\\s+(?:of|in)\\b`).test(code) ||
+    new RegExp(`\\b${name}(?:\\s*(?:!(?!=)|\\))|\\s+(?:as|satisfies)\\b[^=;()]*\\))+\\s*(?:(?:[-+*/%&|^]|\\*\\*|<<|>>>?|&&|\\|\\||\\?\\?)?=(?![=>])|\\+\\+|--)`).test(bare) ||
+    new RegExp(`(?:\\+\\+|--)\\s*\\([(\\s]*(?:<[^<>()]*>\\s*)?${name}\\b`).test(bare);
   // The end of the statement that starts at `from`: a `;`, the end of its block, or a line that starts with a new word.
   const statementEnd = (from: number): number => {
     const nextLine = /(?<=[\w$)\]}][ \t\r]*)\n\s*(?!(?:in|instanceof|as|satisfies)\b)[\w$]/y;
@@ -202,16 +205,39 @@ export function removeConsole(code: string): TransformResult {
   let changes = 0;
   const bare = blankText(code);
   // Calls that only read. A console call goes with the calls in its arguments, so it goes only when these are all.
-  const reads =
-    /(?<![\w$])(?:function|return|typeof|if|Math\.\w+|String|Number|Boolean|Date|Error|Set|Map|parseInt|parseFloat|isArray|stringify|keys|values|entries|fromEntries|now|has|join|slice|concat|includes|indexOf|split|replace|replaceAll|trim|trimStart|trimEnd|repeat|padStart|padEnd|substring|substr|charAt|startsWith|endsWith|toUpperCase|toLowerCase|toString|toFixed|toPrecision|toISOString|toLocale(?:Date|Time)?String|inspect|(?:bg)?(?:[Bb]lack|[Rr]ed|[Gg]reen|[Yy]ellow|[Bb]lue|[Mm]agenta|[Cc]yan|[Ww]hite|[Gg]r[ae]y)(?:Bright)?|bold|dim|italic|underline|inverse)\s*\(|\.(?:map|filter)\s*\((?=\s*(?:\(|function\b|[\w$]+\s*=>))/g;
-  const work = /[\w$)\]]\s*(?:\?\.\s*)?\(|\+\+|--|<<=|>>=|[^=!<>]=(?![=>])|\b(?:await|yield|delete)\b/;
+  // The name of a method does not tell: `socket.join(room)`, `router.replace(url)` and `bill.split(users)` do work. So a
+  // call is known by its full name, or by what only a text or a list takes: a separator, a pattern, a callback.
+  const pattern = String.raw`\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/\w*`;
+  const callback = String.raw`(?:function\b|[\w$]+\s*=>|\((?:[^()]|\([^()]*\))*\)\s*(?::[^=()]*)?=>)`;
+  const tint = "(?:(?:bg)?(?:[Bb]lack|[Rr]ed|[Gg]reen|[Yy]ellow|[Bb]lue|[Mm]agenta|[Cc]yan|[Ww]hite|[Gg]r[ae]y)(?:Bright)?|bold|dim|italic|underline|inverse)";
+  const reads = new RegExp(
+    [
+      String.raw`(?<!(?<!\.\.)\.|[\p{ID_Continue}$])(?:function|return|typeof|if)\b`,
+      String.raw`(?<!(?<!\.\.)\.|[\p{ID_Continue}$])(?:String|Number|Boolean|Date|Error|Set|Map|parseInt|parseFloat|Math\.\w+|JSON\.stringify|Object\.(?:keys|values|entries|fromEntries)|Array\.isArray|(?:Date|performance)\.now|util\.inspect|path\.join|(?:chalk|kleur|picocolors|pc|colors|ansis|c)(?:\.${tint})+)(?=\s*\()`,
+      String.raw`\.(?:has|slice|concat|includes|indexOf|padStart|padEnd|substring|substr|charAt|startsWith|endsWith|toUpperCase|toLowerCase|toString|toFixed|toPrecision|toISOString|toLocale(?:Date|Time)?String)(?=\s*\()`,
+      String.raw`\.(?:keys|values|entries|trim|trimStart|trimEnd)(?=\s*\(\s*\))`,
+      String.raw`\.(?:join|split)(?=\s*\(\s*(["'\x60])(?:\\.|[^\p{L}\p{N}_\\])*?\1\s*[,)])`,
+      String.raw`\.split(?=\s*\(\s*${pattern})`,
+      String.raw`\.replace(?:All)?(?=\s*\(\s*${pattern}\s*,\s*(?:["'\x60]|${callback}))`,
+      String.raw`\.(?:map|filter)(?=\s*\(\s*${callback})`,
+      String.raw`(?<=["'\x60])\.repeat(?=\s*\()`,
+    ].join("|"),
+    "gu",
+  );
+  // The "(" of any other call stands behind a name, in any alphabet, or a bracket. TypeScript also writes `save<Order>(o)`
+  // and `save!(o)`; a comparison such as `a > (b)` looks the same, and stays too.
+  const work = /(?:[\p{ID_Continue}$)\]}]|(?<!=)>)\s*(?:!\s*)?(?:\?\.\s*)?\(|\bnew\b(?!\s*;)|\+\+|--|<<=|>>=|[^=!<>]=(?![=>])|\b(?:await|yield|delete|throw)\b/u;
+  let above: { text: string; to: number } | undefined; // what stands above the last removed call, and where that call ended
   const result = code.replace(
     /^[ \t]*console\.(log|warn|error|debug|info|trace|dir|table|time|timeEnd|group|groupEnd)\([\s\S]*?\);[ \t]*\n?/gm,
     (match: string, _method: string, offset: number) => {
       // Only a call that follows a whole statement can go. As the body of an unbraced if, else, loop or
       // arrow, removing it would pull in the next statement.
-      const before = bare.slice(0, offset).trimEnd();
+      const before = above && !bare.slice(above.to, offset).trim() ? above.text : bare.slice(0, offset).trimEnd();
       if (!/(?:^|[;{}]|\b(?:case\b.*|default\s*):)$/.test(before.slice(before.lastIndexOf("\n") + 1))) return match;
+      // The call also ends an `a = {}` above it that has no semicolon. Without the call, a line below that starts with a
+      // bracket or a sign would go on it: `a = {}` and `(b)()` are one call.
+      if (before.endsWith("}") && /^\s*[([<+\-/_]/.test(bare.slice(offset + match.length))) return match;
       // The match is text, or it stopped at a ");" inside a string or a callback: it is not the whole call.
       const call = bare.slice(offset, offset + match.length);
       if (!call.includes("(") || /["'`]/.test(call) || call.split("(").length !== call.split(")").length) return match;
@@ -219,10 +245,16 @@ export function removeConsole(code: string): TransformResult {
       let end = call.indexOf("(") + 1;
       for (let depth = 1; depth > 0; end++) depth += call[end] === "(" ? 1 : call[end] === ")" ? -1 : 0;
       if (!/^;\s*$/.test(call.slice(end))) return match;
+      // Blank the calls that only read. A separator shows only in the text as it was, so they are looked for there; a
+      // name in a string or a comment is not the same in the blanked call.
+      const chars = call.split("");
+      for (const { 0: name, index } of match.matchAll(reads)) if (call[index] === match[index]) chars.fill(";", index, index + name.length);
+      const rest = chars.join("");
       // `console.log(await save())` and `console.log(n++)` do work, and so does a tagged template: that must stay.
-      const isTag = (m: RegExpExecArray): boolean => call[m.index] === match[m.index];
-      if (work.test(call.slice(call.indexOf("(") + 1, end - 1).replace(reads, ";(")) || [...match.matchAll(/[\w$)\]]`/g)].some(isTag)) return match;
+      const isTag = (m: RegExpExecArray): boolean => rest[m.index] === match[m.index];
+      if (work.test(rest.slice(call.indexOf("(") + 1, end - 1)) || [...match.matchAll(/(?:[\p{ID_Continue}$)\]}]|(?<!=)>)\s*(?:!\s*)?`/gu)].some(isTag)) return match;
       changes++;
+      above = { text: before, to: offset + match.length };
       return "";
     },
   );

@@ -50,6 +50,7 @@ const GOLDEN: { id: string; transform: string; input: string; output: string; ch
   { id: "G10 imports grouped builtin, external, relative", transform: "format-imports", input: 'import b from "./b.js";\nimport fs from "node:fs";\nimport z from "zod";\n', output: 'import fs from "node:fs";\n\nimport z from "zod";\n\nimport b from "./b.js";\n', changes: 3 },
   { id: "G11 use strict added once", transform: "add-strict", input: "const x = 1;\n", output: '"use strict";\n\nconst x = 1;\n', changes: 1 },
   { id: "G12 use strict is idempotent", transform: "add-strict", input: '"use strict";\nconst x = 1;\n', output: '"use strict";\nconst x = 1;\n', changes: 0 },
+  { id: "G17 a console call that does work stays, however it is written", transform: "remove-console", input: "console.log(repo.save<Order>(order));\nconsole.log(socket.join(room));\nconsole.log(order.id);\n", output: "console.log(repo.save<Order>(order));\nconsole.log(socket.join(room));\n", changes: 1 },
 ];
 
 describe("golden transforms (CLI)", () => {
