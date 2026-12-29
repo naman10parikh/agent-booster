@@ -1,7 +1,7 @@
 # eval/
 
 Golden evals: binary pass or fail, run by `pnpm build && pnpm eval` and by CI on every push.
-[`golden.test.ts`](golden.test.ts) holds 16 cases. Each pins the exact output of a transform on a
+[`golden.test.ts`](golden.test.ts) holds 17 cases. Each pins the exact output of a transform on a
 small input, including the inputs a careless regex gets wrong (compound assignment, loop counters,
 console text inside a string, an existing try/catch). It also checks that generated code parses as
 plain JavaScript, that `route --only` runs only the named transforms, and that the CLI and the MCP

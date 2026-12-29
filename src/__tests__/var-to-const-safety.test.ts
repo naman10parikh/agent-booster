@@ -36,6 +36,13 @@ describe("var-to-const leaves a binding that would throw as a const", () => {
     // Swapped in the middle of a statement.
     "let a = 1;\nlet b = 2;\nconst swap = () => {\n  return [a, b] = [b, a];\n};\n",
     "let a = 1;\nlet b = 2;\nshow(`${[a, b] = [b, a]}`);\n",
+    // Something stands between the name and its sign.
+    "let n = 0;\n(n) = 2;\n",
+    "let n = 0;\n++(n);\n",
+    "let n = seen.get(key);\nn!++;\n",
+    "let n = seen.get(key);\nn! += 1;\n",
+    "var n = 0;\n(n as any) = 2;\n",
+    "var n = 0;\n(<any>n) = 2;\n",
   ];
   for (const code of unsafe) {
     it(JSON.stringify(code), () => {
@@ -50,6 +57,11 @@ describe("var-to-const leaves a binding that would throw as a const", () => {
     expect(varToConst(loop).code).toBe(loop.replace("var", "const"));
     const read = "var config = 1;\nfunction init() {\n  use(config);\n}\ninit();\n";
     expect(varToConst(read).code).toBe(read.replace("var", "const"));
+  });
+
+  it("still converts a name that is only compared, or is also the parameter of a function", () => {
+    const code = "let n = first();\nif ((n) != 1 && n != 2 && (n) == 3) list.map((n) => n);\n";
+    expect(varToConst(code).code).toBe(code.replace("let", "const"));
   });
 
   it("still converts a name used as an index or read in its own block", () => {

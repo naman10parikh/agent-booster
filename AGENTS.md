@@ -71,13 +71,15 @@ run the real CLI on sample input.
 ## What not to do
 
 - Never make a network call or require an API key in a transform.
-- Never let a transform rewrite code it is unsure about. One known gap, where the output can be wrong: in a script that a
-  page loads without modules, a top-level `var` is also `window.name` for the other scripts, and a `const` is not.
+- Never let a transform rewrite code it is unsure about. Two known gaps, where the output can be wrong: in a script that a
+  page loads without modules, a top-level `var` is also `window.name` for the other scripts, and a `const` is not. And
+  `remove-console` takes a `Map` or `String` of the file's own for the built-in one, and a getter or a spread generator in
+  the arguments for plain reading.
 - Left alone on purpose:
   - `var-to-const`: `let a = 1, b = 2`, a `var` in a loop that a function keeps, one that a function called above it
     reads, and one in a `case`.
   - `remove-console`: a call whose arguments may do work, such as `console.log(await save())`. A call to a function that
-    it does not know counts as work.
+    it does not know counts as work, also when a built-in one has the same name, such as `socket.join(room)`.
   - `format-imports`: a file with an import that spans lines.
 - An option that a command does not have, such as a mistyped `--dry-run`, stops the run before anything is written.
 - Never trust `--dry-run` alone: it prints counts, not the new code. Run on committed files, then read `git diff`.
@@ -101,7 +103,7 @@ Code chat, set `claudeMdExcludes` to `[]` in `.claude/settings.json`. Do not com
 | `src/transforms.ts` | The six transforms, defined once. The CLI, the MCP server, the router and the sandbox runner import them. |
 | `src/mcp-server.ts` | The MCP server: one tool per transform, each calling the function from `src/transforms.ts`. |
 | `src/route.ts`, `src/run-log.ts`, `src/memory-search.ts`, `src/sandbox-run.ts` | The router (dispatch), the run log (observability), BM25 memory search, the E2B runner. |
-| `src/__tests__/`, `eval/` | 7 end-to-end CLI tests and 16 golden evals (including CLI and MCP agreement). |
+| `src/__tests__/`, `eval/` | 7 end-to-end CLI tests and 17 golden evals (including CLI and MCP agreement). |
 | `identity/`, `memory/`, `brain/` | Booster's SOUL, BRAND, HEARTBEAT and MEMORY; long-term memory and append-only LEARNINGS; the Obsidian brain. |
 | `skills/`, `hooks/`, `.claude/` | Skills, the plugin's hook, and the maintainer harness (rules, agents, settings). |
 | `.claude-plugin/`, `gemini-extension.json`, `.well-known/agent-card.json` | Claude Code plugin, Gemini CLI extension, A2A agent card. |
@@ -113,7 +115,8 @@ Code chat, set `claudeMdExcludes` to `[]` in `.claude/settings.json`. Do not com
   that is not there, and publish no invented benchmarks (no "352x", no "WASM": this is pure regex).
 - **Conservative, not clever.** Transforms are heuristic, not AST. When in doubt, skip the edit. A
   reassignment check covers every assignment operator and `++`/`--`; generated code must parse as plain
-  JavaScript.
+  JavaScript. List what is safe, never what is dangerous: TypeScript (`save<Order>(o)`, `save!(o)`) and names in
+  other alphabets get past a list of dangers.
 - **One copy.** A transform lives only in `src/transforms.ts`; every other file imports it. A transform
   change lands there, with a golden case in `eval/golden.test.ts` that failed before the change. Golden
   case G16 fails if a transform is defined anywhere else.

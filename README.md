@@ -195,7 +195,7 @@ The MCP server (`agent-booster-mcp`) exposes the six transforms as tools that ea
 
 ### Project maturity
 
-An early but working tool (v1.0.0): 6 transforms, 7 end-to-end tests and 16 golden evals (including a
+An early but working tool (v1.0.0): 6 transforms, 7 end-to-end tests and 17 golden evals (including a
 check that the CLI and the MCP server agree), a CLI verified end to end, and a daily improvement loop.
 It is honest about its limits: regex heuristics, not a full codemod engine, and two roadmap
 transforms not built yet. It does exactly what is documented here and nothing more.
@@ -225,7 +225,7 @@ Every project in this fleet is graded on the same 11 harness components and on s
 | Sub-agents | ✅ | .claude/agents/transform-reviewer.md:1; .claude/agents/edit-router.md:1 |
 | MCPs | ✅ | src/mcp-server.ts:43 (6 tools); .mcp.json:3 |
 | Dispatch | ✅ | src/route.ts:90 (routeCode); .github/workflows/improve.yml:9 (daily) |
-| Evals | ✅ | eval/golden.test.ts:55 (16 cases); .github/workflows/ci.yml:32-35 |
+| Evals | ✅ | eval/golden.test.ts:56 (17 cases); .github/workflows/ci.yml:32-35 |
 | Observability | ✅ | src/run-log.ts:50 (logs/runs.jsonl on every run; `agent-booster log`) |
 | Sandbox/Infra | ✅ | src/sandbox-run.ts:69 (E2B Sandbox.create at :84) |
 | Self-improvement | ✅ | dsip.json:1 (L2); scripts/improve.mjs:1 |

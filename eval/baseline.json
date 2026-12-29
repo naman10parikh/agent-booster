@@ -1,4 +1,4 @@
 {
-  "evals_passed": 16,
+  "evals_passed": 17,
   "note": "Accepted pass count for pnpm eval (eval/golden.test.ts). The improvement loop fails below it."
 }
