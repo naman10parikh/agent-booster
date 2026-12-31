@@ -59,7 +59,7 @@ general ones: `performance-analyzer` and `security-reviewer`. They read and repo
 ```bash
 pnpm install      # Node >= 18; also builds dist/ (the prepare script)
 pnpm build        # tsc to dist/; run it after every src/ change, or the next two check the old build
-pnpm test         # 7 end-to-end tests of the compiled CLI
+pnpm test         # runs the compiled CLI, the MCP server, the hook and the scripts on small inputs
 pnpm eval         # the golden evals; the accepted count is in eval/baseline.json
 pnpm improve      # the self-improvement loop; writes logs/improve/latest.md
 echo 'var x = 5;' | node dist/index.js var-to-const --stdin
@@ -103,7 +103,7 @@ Code chat, set `claudeMdExcludes` to `[]` in `.claude/settings.json`. Do not com
 | `src/transforms.ts` | The six transforms, defined once. The CLI, the MCP server, the router and the sandbox runner import them. |
 | `src/mcp-server.ts` | The MCP server: one tool per transform, each calling the function from `src/transforms.ts`. |
 | `src/route.ts`, `src/run-log.ts`, `src/memory-search.ts`, `src/sandbox-run.ts` | The router (dispatch), the run log (observability), BM25 memory search, the E2B runner. |
-| `src/__tests__/`, `eval/` | 7 end-to-end CLI tests and 17 golden evals (including CLI and MCP agreement). |
+| `src/__tests__/`, `eval/` | The tests, most of them through the compiled CLI, and 17 golden evals (including CLI and MCP agreement). |
 | `identity/`, `memory/`, `brain/` | Booster's SOUL, BRAND, HEARTBEAT and MEMORY; long-term memory and append-only LEARNINGS; the Obsidian brain. |
 | `skills/`, `hooks/`, `.claude/` | Skills, the plugin's hook, and the maintainer harness (rules, agents, settings). |
 | `.claude-plugin/`, `gemini-extension.json`, `.well-known/agent-card.json` | Claude Code plugin, Gemini CLI extension, A2A agent card. |

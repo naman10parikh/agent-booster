@@ -195,8 +195,8 @@ The MCP server (`agent-booster-mcp`) exposes the six transforms as tools that ea
 
 ### Project maturity
 
-An early but working tool (v1.0.0): 6 transforms, 7 end-to-end tests and 17 golden evals (including a
-check that the CLI and the MCP server agree), a CLI verified end to end, and a daily improvement loop.
+An early but working tool (v1.0.0): 6 transforms, tests that run the compiled CLI, 17 golden evals (including a
+check that the CLI and the MCP server agree), and a daily improvement loop.
 It is honest about its limits: regex heuristics, not a full codemod engine, and two roadmap
 transforms not built yet. It does exactly what is documented here and nothing more.
 
