@@ -14,8 +14,9 @@ end-to-end CLI tests live in [`src/__tests__/`](../src/__tests__/) and run with 
 
 ## Not covered yet
 
-No automated test checks the hook, the skills, `sandbox-run`, the run log or `memory-search`. Check by hand
-what you change:
+The tests in `src/__tests__/` cover the hook, `sandbox-run` and `memory-search` only in part: the hook with a path that
+holds spaces, the program that `sandbox-run` sends, and a memory file with odd bytes. No automated test checks the
+skills or the run log. Check by hand what you change:
 
 - **The hook:** run the test command in [`hooks/README.md`](../hooks/README.md).
 - **The `route-the-boring-path` skill:** ask an agent to strip the console calls from a file that also has an
