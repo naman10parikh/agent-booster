@@ -79,7 +79,7 @@ run the real CLI on sample input.
   - `var-to-const`: `let a = 1, b = 2`, a `var` in a loop that a function keeps, one that a function called above it
     reads, and one in a `case`.
   - `remove-console`: a call whose arguments may do work, such as `console.log(await save())`. A call to a function that
-    it does not know counts as work, also when a built-in one has the same name, such as `socket.join(room)`.
+    it does not know counts as work, such as `socket.join(room)`. But it takes a method such as `has`, `slice` or `trim()` of the file's own for the built-in one, so `console.log(cache.trim())` goes.
   - `format-imports`: a file with an import that spans lines.
 - An option that a transform or `route` does not have, such as a mistyped `--dry-run`, stops the run before anything is written.
 - Never trust `--dry-run` alone: it prints counts, not the new code. Run on committed files, then read `git diff`.
