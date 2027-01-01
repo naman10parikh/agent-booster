@@ -13,8 +13,8 @@ and what not to do. This file adds only what Claude Code loads or needs.
   `protect-secrets.cjs` (Read, Edit, Write, Bash, Grep, NotebookEdit) before each tool call, and
   `hooks/suggest-transforms.cjs` after each Edit or Write: it names the free transform for any console
   calls or `var` declarations left in the file you just edited. Prefer that transform to a manual edit in
-  other code. In this repository ignore the hint for `src/index.ts` and `scripts/` (their console calls are
-  the program's output) and for `eval/` and `src/__tests__/` (their `var` and `let` text is test input).
+  other code. In this repository ignore the hint for `src/index.ts`, `scripts/` and `.claude/hooks/`: their console calls are
+  the program's output. Ignore it also for `eval/`, `src/__tests__/` and `src/transforms.ts`: there it counts test input and comments.
 - **Sub-agents:** `.claude/agents/`, flat. Use `edit-router` before a batch edit and
   `transform-reviewer` after any change to a transform.
 - **MCP:** `.mcp.json` starts only Agent Booster's own server, because the plugin ships that file to
