@@ -8,7 +8,7 @@
 
 `agent-booster` does mechanical code edits with deterministic, regex-based transforms instead of a
 model: strip `console` calls, turn `var` and `let` into `const` where nothing reassigns them, sort
-imports, wrap async functions in try/catch, add debug logging, add `"use strict"`. Each run costs
+imports, wrap async functions in try/catch, add debug logging, add `"use strict"`. A local run costs
 nothing, makes no network call and gives the same output for the same input. The point: route the
 boring edits here and keep the model for edits that need reasoning. Inspired by Ruflo's Agent Booster
 module; this is a pure TypeScript and regex reimplementation (no WASM).
@@ -20,7 +20,7 @@ npm name `agent-booster` belongs to a different project, so do not `npm i agent-
 
 | Command | What it does |
 | --- | --- |
-| `<transform> <file-or-dir>... [--dry-run] [--json]` | Run one transform over files or folders (`.ts .tsx .js .jsx .mjs .cjs`, skipping `node_modules`, `dist`, dotfiles and links). |
+| `<transform> <file-or-dir>... [--dry-run] [--json]` | Run one transform over files or folders. In a folder it takes `.ts .tsx .js .jsx .mjs .cjs` and skips `node_modules`, `dist`, dotfiles and links. A path you name is taken as it is, even a `.json` file or a link, so pass `src/`, never `src/*`. |
 | `<transform> --stdin [--json]` | Read code from stdin, write the result (or `{code, changes, description}`) to stdout. |
 | `list` | List the six transforms. |
 | `route <file> [--dry-run] [--json] [--only=t1,t2]` | Find the mechanical edits in a file, run them for free, and name the edits that need a model. |
@@ -40,10 +40,10 @@ optional `filename` for its label) and returns
 
 | Tool | What it does |
 | --- | --- |
-| `transform_var_to_const` | `var`/`let` to `const` where the binding is never reassigned. |
-| `transform_remove_console` | Strip `console.*` statements, but not one whose arguments may do work. |
-| `transform_add_logging` | Add a `console.debug` line at each function entry. |
-| `transform_add_error_handling` | Wrap async functions that lack try/catch. |
+| `transform_var_to_const` | Untyped `var x =` and `let x =` to `const` where `x` is never reassigned. |
+| `transform_remove_console` | Strip common `console.*` statements that start a line and end in `;`, unless their arguments may do work. |
+| `transform_add_logging` | Add a `console.debug` line at the entry of `function name()` declarations. |
+| `transform_add_error_handling` | Wrap an `async function name()` that lacks try/catch. |
 | `transform_format_imports` | Sort and group imports: builtins, external, relative. |
 | `transform_add_strict` | Prepend `"use strict"` once. |
 
@@ -81,7 +81,7 @@ run the real CLI on sample input.
   - `remove-console`: a call whose arguments may do work, such as `console.log(await save())`. A call to a function that
     it does not know counts as work, also when a built-in one has the same name, such as `socket.join(room)`.
   - `format-imports`: a file with an import that spans lines.
-- An option that a command does not have, such as a mistyped `--dry-run`, stops the run before anything is written.
+- An option that a transform or `route` does not have, such as a mistyped `--dry-run`, stops the run before anything is written.
 - Never trust `--dry-run` alone: it prints counts, not the new code. Run on committed files, then read `git diff`.
 - Never run `route` blindly: `remove-console` and `add-logging` undo each other, so pass `--only=`. Keep the
   equals sign: `--only x`, an empty `--only=` or a misspelled name stops with an error and writes nothing.
@@ -119,7 +119,7 @@ Code chat, set `claudeMdExcludes` to `[]` in `.claude/settings.json`. Do not com
   other alphabets get past a list of dangers.
 - **One copy.** A transform lives only in `src/transforms.ts`; every other file imports it. A transform
   change lands there, with a golden case in `eval/golden.test.ts` that failed before the change. Golden
-  case G16 fails if a transform is defined anywhere else.
+  case G16 fails if another `src/` file declares the same function.
 - **Adding a transform:** add the function and its `transforms` entry in `src/transforms.ts`, a tool in
   `TOOLS` in `src/mcp-server.ts`, a line in the `--help` text and a row in the README table, then a
   golden case and the tool's name in G14. Keep zero runtime dependencies in the transforms.

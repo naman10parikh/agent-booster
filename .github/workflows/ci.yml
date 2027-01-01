@@ -39,3 +39,6 @@ jobs:
           node dist/index.js --version
           echo 'var x = 5;' | node dist/index.js var-to-const --stdin
           node dist/mcp-server.js < /dev/null
+
+      - name: Tests of the guards in .claude/hooks
+        run: node --test .claude/hooks/check-guards.mjs
